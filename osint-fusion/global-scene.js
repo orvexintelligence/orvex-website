@@ -100,10 +100,18 @@ if (canvas) {
 
   const clock = new THREE.Clock();
   const activeColor = new THREE.Color();
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = 0;
+  const schedule = () => { if (!frame && !document.hidden) frame = requestAnimationFrame(animate); };
+  document.addEventListener("visibilitychange", schedule);
+  reducedMotion.addEventListener("change", schedule);
+  window.addEventListener("resize", schedule);
   let lastRenderTime = 0;
   function animate(timestamp = 0) {
-    requestAnimationFrame(animate);
-    if (document.hidden || timestamp - lastRenderTime < 32) return;
+    frame = 0;
+    if (document.hidden) return;
+    if (!reducedMotion.matches) schedule();
+    if (!reducedMotion.matches && timestamp - lastRenderTime < 32) return;
     lastRenderTime = timestamp;
     const time = clock.getElapsedTime();
     const intensity = analysisActive ? 1 : 0;
