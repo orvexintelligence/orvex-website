@@ -18,7 +18,7 @@
     savedApi = "";
   }
 
-  window.ORVEX_API_BASE_URL = window.ORVEX_API_BASE_URL || savedApi || fallbackApi;
+  window.ORVEX_API_BASE_URL = isLocal && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(savedApi) ? savedApi : fallbackApi;
   window.ORVEX_SUPABASE_URL = window.ORVEX_SUPABASE_URL || "";
   window.ORVEX_SUPABASE_ANON_KEY = window.ORVEX_SUPABASE_ANON_KEY || "";
 })();
