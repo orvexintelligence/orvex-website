@@ -34,16 +34,6 @@ const SESSION_LOCATION_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/ses
 const LEGAL_ACCEPT_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/legal/accept`;
 const BILLING_CHECKOUT_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/billing/checkout`;
 const BILLING_PORTAL_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/billing/portal`;
-const STRIPE_PAYMENT_LINKS = {
-  starter: {
-    monthly: "https://buy.stripe.com/9B628r3wXgXo7xI69qbEA09",
-    annual: "https://buy.stripe.com/14A7sL5F58qSdW669qbEA0a"
-  },
-  pro: {
-    monthly: "https://buy.stripe.com/aFa7sLgjJePg5pAgO4bEA0b",
-    annual: "https://buy.stripe.com/14A9AT9Vl9uWcS255mbEA0c"
-  }
-};
 const FREE_ANALYSIS_LIMIT = 1;
 const PASSWORD_RESET_COOLDOWN_SECONDS = 60;
 const FREE_ANALYSIS_COUNT_KEY = "ORVEX_FREE_ANALYSIS_COUNT";
@@ -52,10 +42,14 @@ const CLIENT_ID_KEY = "ORVEX_CLIENT_ID";
 const LEGAL_ACCEPTANCE_KEY = "ORVEX_LEGAL_ACCEPTED_2026_06_19";
 const DEBUG_ENABLED = false;
 const BASE_TO_IT = {
+  "Scope and terms agreed by quotation": "Ambito e condizioni definiti su preventivo",
+  "Purchases temporarily suspended": "Acquisti temporaneamente sospesi",
+  "Manage or cancel subscription": "Gestisci o disdici abbonamento",
   "Restore purchased access": "Recupera accesso acquistato",
   "Source coverage": "Copertura delle fonti",
   "ORBITAL VIEW": "VISTA ORBITALE",
-  "500 analyses per calendar month": "500 analisi per mese solare",
+  "One free scan, no registration required.": "Una scansione gratuita, senza registrazione obbligatoria.",
+  "On request": "Su preventivo",
   "Orvex Intelligence Platform": "Piattaforma Orvex Intelligence",
   "OSINT Fusion for domain risk intelligence": "OSINT Fusion per intelligence sul rischio domini",
   "ORVEX INTELLIGENCE ENGINE": "MOTORE ORVEX INTELLIGENCE",
@@ -169,7 +163,7 @@ const BASE_TO_IT = {
   "Start with domain risk reports, then scale into monitoring, team workflows, and API access.":
     "Parti dai report rischio dominio, poi scala verso monitoraggio, workflow team e accesso API.",
   "Monthly": "Mensile",
-  "Annual - save 15%": "Annuale - risparmia 15%",
+  "Annual - save 16.7%": "Annuale - risparmia il 16,7%",
   "For solo analysts and early validation.": "Per analisti singoli e prime validazioni.",
   "Domain OSINT analysis": "Analisi OSINT domini",
   "Risk score and AI memo": "Risk score e memo AI",
@@ -177,9 +171,7 @@ const BASE_TO_IT = {
   "Saved case history": "Storico casi salvato",
   "For teams that need supplier and domain due diligence.": "Per team che fanno due diligence su fornitori e domini.",
   "Everything in Starter": "Tutto in Starter",
-  "Priority report generation": "Generazione report prioritaria",
   "Saved cases with Supabase": "Casi salvati con Supabase",
-  "Brandable PDF reports": "Report PDF brandizzabili",
   "For security teams, compliance, and vendor risk workflows.":
     "Per security team, compliance e workflow vendor risk.",
   "Team dashboard": "Dashboard team",
@@ -965,7 +957,7 @@ async function handleCheckoutReturn() {
   }
 
   if (checkout === "success") {
-    showToast(currentLanguage === "it" ? "Verifica l'accesso con il codice salvato. Non ripetere il pagamento." : "Verify access with your saved code. Do not repeat the payment.");
+    showToast(fusionText("Torna alla scheda originale o scegli Recupera accesso con il codice salvato.","Return to the original tab or restore access with your saved code."));
     fusionAccessDialog();
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -1090,11 +1082,17 @@ function setupLanguageSwitch() {
   });
 }
 
-function openStripeCheckout(plan) {
+async function openStripeCheckout(plan) {
+  if (fusionAccessHeader()["x-fusion-access"]) return fusionGuestPortal();
+  if (!(await fusionSalesAvailable())) {
+    showToast(currentLanguage === "it" ? "Acquisti temporaneamente sospesi" : "Purchases temporarily suspended", "error");
+    return;
+  }
   fusionAccessDialog(plan);
 }
 
 async function openBillingManagement() {
+  if (fusionAccessHeader()["x-fusion-access"]) return fusionGuestPortal();
   const plan = state.accountData?.plan || "free";
   if (plan === "free" || !state.accountData?.subscription) {
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1110,6 +1108,7 @@ async function openBillingManagement() {
     if (!response.ok || !data.url) {
       throw new Error(data?.detail || "Billing management is unavailable.");
     }
+    if (new URL(data.url).origin !== "https://billing.stripe.com") throw new Error("Invalid portal");
     window.open(data.url, "_blank", "noopener,noreferrer");
   } catch (error) {
     showToast(`Billing error: ${error.message}`, "error");
@@ -1203,6 +1202,12 @@ async function refreshSessionLocation(authenticated = Boolean(state.authUser)) {
 }
 
 function renderAccountStatus(data = {}) {
+  const guestPaid=Boolean(fusionCode() && ["pro","starter"].includes(data.plan));
+  byId("guestPlanSummary").hidden=!guestPaid;
+  if (guestPaid) {
+    byId("guestPlanName").textContent="OSINT Fusion "+data.plan;
+    byId("guestPlanUsage").textContent=fusionText("Analisi utilizzate: ","Analyses used: ")+(data.usage?.used ?? "-")+" / "+(data.usage?.limit ?? "-");
+  }
   const status = byId("authStatus");
   const signIn = byId("signInButton");
   const createTop = byId("createAccountTopButton");
@@ -1260,6 +1265,14 @@ function renderAccountStatus(data = {}) {
     accountNextBilling.textContent = subscription?.current_period_end
       ? `Renews or ends ${new Date(subscription.current_period_end).toLocaleDateString()}`
       : "Choose Starter or Pro to activate paid access.";
+  }
+  if (!authenticated && ["starter","pro"].includes(plan) && fusionCode()) {
+    if (accountCreateButton) accountCreateButton.hidden=true;
+    if (accountManagePlan) accountManagePlan.textContent=fusionText("Gestisci abbonamento","Manage subscription");
+    if (accountState) accountState.textContent=fusionText("Accesso con codice, senza account.","Code-based access, no account required.");
+    if (accountSubscription) accountSubscription.textContent=plan;
+    if (accountNextBilling) accountNextBilling.textContent=fusionText("Consulta le fatture nel portale Stripe.","View invoices in the Stripe portal.");
+    return;
   }
   if (accountCreateButton) {
     accountCreateButton.textContent = authenticated ? "Account connected" : "Create new account";
@@ -1679,6 +1692,7 @@ function getFreeAnalysisCount() {
 }
 
 function hasReachedFreeAnalysisLimit() {
+  if (fusionCode()) return false; // The backend verifies entitlement and quota.
   const plan = state.serverUsage?.plan || null;
   if (plan && !["free", "local"].includes(plan)) return false;
   return getFreeAnalysisCount() >= FREE_ANALYSIS_LIMIT;
@@ -1715,7 +1729,7 @@ setupSimpleAnalyzeButton();
 setupLanguageSwitch();
 setupStripeButtons();
 setupAuthControls();
-localStorage.removeItem(LAST_ANALYSIS_KEY);
+// Reports are session-scoped. Never persist new reports in local storage.
 byId("debugPanel")?.toggleAttribute("hidden", !DEBUG_ENABLED);
 byId("apiStatus")?.toggleAttribute("hidden", !DEBUG_ENABLED);
 byId("stopAnalysis")?.addEventListener("click", stopActiveAnalysis);
@@ -1780,6 +1794,7 @@ byId("newCase").addEventListener("click", () => {
   state.lastCaseId = null;
   state.lastReportId = null;
   state.lastAnalysis = null;
+  sessionStorage.removeItem(LAST_ANALYSIS_KEY);
   document.body.classList.remove("has-live-report");
   updatePdfExportButtons(false);
   showToast(t("newCase"));
@@ -1809,6 +1824,10 @@ document.querySelectorAll(".billing-toggle button").forEach((button) => {
 });
 
 applyLanguage(currentLanguage);
+try {
+  const saved = JSON.parse(sessionStorage.getItem(LAST_ANALYSIS_KEY));
+  if (saved?.osint_data) renderSimpleReport(saved.entity_value,saved);
+} catch { /* An incomplete session cannot restore a report. */ }
 handleCheckoutReturn();
 loadCaseHistory();
 
@@ -1825,6 +1844,7 @@ function setupSimpleAnalyzeButton() {
 }
 
 async function simpleAnalyze() {
+  if (state.analyzing) return;
   const button = byId("runSearch");
   const endpoint = ANALYZE_ENDPOINT;
   const entityType = selectedEntityType();
@@ -1887,6 +1907,7 @@ async function simpleAnalyze() {
       redirect: "error",
       headers: await authHeaders({
         ...fusionAccessHeader(),
+        "Idempotency-Key": crypto.randomUUID(),
         "Content-Type": "application/json"
       }),
       body: JSON.stringify({
@@ -1924,6 +1945,7 @@ async function simpleAnalyze() {
     }
 
     renderSimpleReport(entityValue, data);
+    try { sessionStorage.setItem(LAST_ANALYSIS_KEY,JSON.stringify(data)); } catch { /* Export still works in this view. */ }
     if (data?.usage) state.serverUsage = { ...data.usage, plan: data.plan || "free" };
     const used = recordFreeAnalysis(data);
     loadCaseHistory();
@@ -2116,7 +2138,8 @@ function renderSimpleReport(inputDomain, data) {
   }
 
   byId("indicators").innerHTML = Object.entries(reportDraft.osintData.coverage?.modules || {})
-    .map(([name, status]) => rowHtml(name, escapeHtml(status.replaceAll("_", " ")))).join("");
+    .map(([name, status]) => rowHtml(name, String(status).replaceAll("_", " "))).join("");
+  byId("memo").insertAdjacentHTML("beforeend",limitationsHtml(reportDraft.osintData,currentLanguage));
 
   byId("timeline").innerHTML = [
     ["HTTP", "Backend response received", "POST /api/v1/analyze returned 200 OK and was parsed in the browser."],
@@ -2280,9 +2303,9 @@ function renderWalletActivityPanel(account) {
 
 function renderWalletRiskPanel(riskFeed) {
   const rows = [];
-  rows.push(rowHtml("Risk feed", riskFeed.configured ? badgeHtml("Configured") : badgeHtml("Business plan", "warn")));
+  rows.push(rowHtml("Risk feed", riskFeed.configured ? badgeHtml("Configured") : badgeHtml("Not offered", "warn")));
   rows.push(rowHtml("Provider", riskFeed.provider || "Wallet risk feed"));
-  rows.push(rowHtml("Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Available with licensed provider"));
+  rows.push(rowHtml("Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Not covered by this report"));
   rows.push(rowHtml("Note", riskFeed.note || riskFeed.error || "n/a"));
   byId("rdapResults").innerHTML = rows.join("");
 }
@@ -2328,7 +2351,7 @@ function renderPersonContextPanel(domainPosture, publicLinks) {
   rows.push(rowHtml("Domain posture", domainPosture.ok ? badgeHtml("Collected") : badgeHtml("Gap", "warn")));
   if (domainPosture.ok) {
     rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? 0}/100`));
-    rows.push(rowHtml("HTTPS", domainPosture.modules?.http?.checks?.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("HTTPS", observedBadge(domainPosture.modules?.http,domainPosture.modules?.http?.checks?.has_https,"","Confirmed")));
   }
   rows.push(rowHtml("Public links", String(publicLinks.links_provided || 0)));
   rows.push(rowHtml("Link list", formatList(publicLinks.links)));
@@ -2362,9 +2385,9 @@ function renderCompanyDomainPanel(domainPosture) {
     const dns = modules.dns || {};
     rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? 0}/100`));
     rows.push(rowHtml("A records", formatList(dns.a)));
-    rows.push(rowHtml("HTTPS", http.checks?.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "fail")));
-    rows.push(rowHtml("HSTS", http.checks?.has_hsts ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("DMARC", dns.dmarc?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("HTTPS", observedBadge(http,http.checks?.has_https,"","Confirmed")));
+    rows.push(rowHtml("HSTS", observedBadge(http,http.checks?.has_hsts,"","Present")));
+    rows.push(rowHtml("DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")));
   }
   byId("httpResults").innerHTML = rows.join("");
 }
@@ -2377,7 +2400,7 @@ function renderCompanyCompliancePanel(registry, sanctions, vatVies = {}) {
     rows.push(rowHtml("VIES name", vatVies.name || "n/a"));
     rows.push(rowHtml("Request date", vatVies.request_date || "n/a"));
   }
-  rows.push(rowHtml("Registry", registry.configured ? (registry.ok ? badgeHtml("Matched") : badgeHtml("No match", "warn")) : badgeHtml("Business plan", "warn")));
+  rows.push(rowHtml("Registry", registry.configured ? (registry.ok ? badgeHtml("Matched") : badgeHtml("Not verified", "warn")) : badgeHtml("Not configured", "warn")));
   rows.push(rowHtml("Provider", registry.provider || "n/a"));
   if (registry.configured) {
     rows.push(rowHtml("Matches", String(registry.match_count ?? 0)));
@@ -2385,7 +2408,7 @@ function renderCompanyCompliancePanel(registry, sanctions, vatVies = {}) {
     rows.push(rowHtml("Jurisdiction", registry.best_match?.jurisdiction_code || "n/a"));
     rows.push(rowHtml("Status", registry.best_match?.current_status || "n/a"));
   }
-  rows.push(rowHtml("Sanctions", sanctions.configured ? badgeHtml("Configured") : badgeHtml("Business plan", "warn")));
+  rows.push(rowHtml("Sanctions", sanctions.configured ? badgeHtml("Configured") : badgeHtml("Not offered", "warn")));
   rows.push(rowHtml("Registry note", registry.note || registry.error || "n/a"));
   rows.push(rowHtml("Sanctions note", sanctions.note || sanctions.error || "n/a"));
   byId("rdapResults").innerHTML = rows.join("");
@@ -2414,8 +2437,8 @@ function renderMailDnsPanel(mailDns) {
   } else {
     rows.push(rowHtml("MX", formatList(mailDns.mx)));
     rows.push(rowHtml("A", formatList(mailDns.a)));
-    rows.push(rowHtml("SPF", mailDns.spf?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("DMARC", mailDns.dmarc?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("SPF", observedBadge(mailDns,mailDns.spf?.length,"spf","Present")));
+    rows.push(rowHtml("DMARC", observedBadge(mailDns,mailDns.dmarc?.length,"dmarc","Present")));
   }
   byId("httpResults").innerHTML = rows.join("");
 }
@@ -2429,9 +2452,9 @@ function renderEmailDomainPanel(email, domainHttp) {
   } else {
     rows.push(rowHtml("Code", domainHttp.status_code ?? "n/a"));
     rows.push(rowHtml("Final URL", domainHttp.final_url || "n/a"));
-    rows.push(rowHtml("HTTPS", domainHttp.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "fail")));
-    rows.push(rowHtml("HSTS", domainHttp.security_headers?.hsts ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("CSP", domainHttp.security_headers?.content_security_policy ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("HTTPS", observedBadge(domainHttp,domainHttp.has_https,"","Confirmed")));
+    rows.push(rowHtml("HSTS", observedBadge(domainHttp,domainHttp.security_headers?.hsts,"","Present")));
+    rows.push(rowHtml("CSP", observedBadge(domainHttp,domainHttp.security_headers?.content_security_policy,"","Present")));
     if (domainHttp.security_headers?.server) rows.push(rowHtml("Server", domainHttp.security_headers.server));
   }
   byId("rdapResults").innerHTML = rows.join("");
@@ -2440,7 +2463,7 @@ function renderEmailDomainPanel(email, domainHttp) {
 function renderBreachExposurePanel(email, breachExposure) {
   const rows = [];
   if (!breachExposure.configured) {
-    rows.push(rowHtml("Status", badgeHtml("Business plan", "warn")));
+    rows.push(rowHtml("Status", badgeHtml("Not configured", "warn")));
     rows.push(rowHtml("Provider", "Orvex Breach Intelligence"));
     rows.push(rowHtml("Note", "Configure the breach intelligence provider in the backend .env to enable exposure checks."));
   } else if (!breachExposure.ok) {
@@ -2451,7 +2474,7 @@ function renderBreachExposurePanel(email, breachExposure) {
     const breaches = Array.isArray(breachExposure.breaches) ? breachExposure.breaches : [];
     rows.push(rowHtml("Email", email));
     rows.push(rowHtml("Breaches", breachExposure.breach_count ? badgeHtml(String(breachExposure.breach_count), "fail") : badgeHtml("0")));
-    rows.push(rowHtml("Top records", breaches.length ? breaches.slice(0, 5).map((item) => escapeHtml(item.title || item.name || "Unknown breach")).join("<br>") : "No breach records returned"));
+    rows.push(rowHtml("Top records", breaches.length ? htmlLines(breaches.slice(0,5).map(item=>item.title || item.name)) : "No breach records returned"));
     rows.push(rowHtml("Data classes", formatList([...new Set(breaches.flatMap((item) => item.data_classes || []))].slice(0, 10))));
   }
   byId("rdapResults").innerHTML = rows.join("");
@@ -2466,8 +2489,8 @@ function renderDnsPanel(dns) {
     rows.push(rowHtml("A", formatList(dns.a)));
     rows.push(rowHtml("MX", formatList(dns.mx)));
     rows.push(rowHtml("NS", formatList(dns.ns)));
-    rows.push(rowHtml("SPF", dns.spf?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("DMARC", dns.dmarc?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("SPF", observedBadge(dns,dns.spf?.length,"spf","Present")));
+    rows.push(rowHtml("DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")));
   }
   byId("dnsResults").innerHTML = rows.join("");
 }
@@ -2484,11 +2507,11 @@ function renderHttpPanel(http) {
   } else {
     rows.push(rowHtml("Code", https.status_code ?? http.http?.status_code ?? "n/a"));
     rows.push(rowHtml("Final URL", https.final_url || http.http?.final_url || "n/a"));
-    rows.push(rowHtml("HTTPS", checks.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "fail")));
-    rows.push(rowHtml("HSTS", checks.has_hsts ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("CSP", checks.has_content_security_policy ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("X-Frame", checks.has_x_frame_options ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("X-Content", checks.has_x_content_type_options ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("HTTPS", observedBadge(http,checks.has_https,"","Confirmed")));
+    rows.push(rowHtml("HSTS", observedBadge(http,checks.has_hsts,"","Present")));
+    rows.push(rowHtml("CSP", observedBadge(http,checks.has_content_security_policy,"","Present")));
+    rows.push(rowHtml("X-Frame", observedBadge(http,checks.has_x_frame_options,"","Present")));
+    rows.push(rowHtml("X-Content", observedBadge(http,checks.has_x_content_type_options,"","Present")));
     if (headers.server) rows.push(rowHtml("Server", headers.server));
     rows.push(rowHtml("HTML lang", page.html_language || badgeHtml("Not declared", "warn")));
     if (page.title) rows.push(rowHtml("Page title", page.title));
@@ -2507,7 +2530,7 @@ function renderRdapPanel(domain, rdap) {
     rows.push(rowHtml("Domain", domain));
     rows.push(rowHtml("Interpretation", "Registry data was not returned by the RDAP provider. This is a collection gap, not a negative finding."));
     rows.push(rowHtml("Next action", "Verify registration details through registrar WHOIS or national registry sources when needed."));
-    if (rdap.error) rows.push(rowHtml("Provider note", escapeHtml(rdap.error)));
+    if (rdap.error) rows.push(rowHtml("Provider note", rdap.error));
   } else {
     rows.push(rowHtml("Registrar", rdap.registrar || "n/a"));
     rows.push(rowHtml("Created", rdap.creation_date || "n/a"));
@@ -2569,20 +2592,31 @@ function exportProfessionalPdf() {
     return;
   }
 
-  const printWindow = window.open("", "_blank", "width=1100,height=900");
-  if (!printWindow) {
-    showToast("Popup blocked. Allow popups to export the PDF.", "error");
+  const html = buildReportHtml(report);
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    showToast(currentLanguage === "it" ? "Condividi → Stampa" : "Share → Print");
     return;
   }
+  document.getElementById("fusionPrintFrame")?.remove();
+  const frame = document.createElement("iframe");
+  frame.id = "fusionPrintFrame";
+  frame.className = "print-frame";
+  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+  frame.title = "Report PDF";
+  frame.onload = () => { frame.contentWindow.focus(); frame.contentWindow.print(); };
+  frame.srcdoc = html;
+  document.body.append(frame);
+}
 
-  printWindow.document.open();
-  printWindow.document.write(buildReportHtml(report));
-  printWindow.document.close();
-  printWindow.focus();
-  window.setTimeout(() => {
-    printWindow.print();
-  }, 500);
-  showToast("PDF report prepared");
+
+function limitationsHtml(osint,lang) {
+  const limits=osint.coverage?.limitations || [];
+  if (!limits.length) return "";
+  return '<section><h2>'+ (lang==="it"?"Limitazioni investigative":"Investigative limitations") +
+    '</h2><ul>'+limits.map(item=>'<li>'+escapeHtml(item[lang] || item.en || item.code)+'</li>').join("")+'</ul></section>';
 }
 
 function buildReportHtml(report) {
@@ -2632,6 +2666,7 @@ function buildReportHtml(report) {
 <html>
   <head>
     <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
     <title>Orvex Intelligence Report - ${escapeHtml(report.entityValue)}</title>
     <style>
       @page { size: A4; margin: 14mm 10mm; @bottom-right { content: counter(page) " / " counter(pages); font: 9pt Arial; } }
@@ -3019,7 +3054,7 @@ function buildReportHtml(report) {
       <section class="summary-grid">
         <div class="risk-box">
           <div class="risk-label">${escapeHtml(pdfText.riskScore)}</div>
-          <div class="risk-score">${osint.coverage?.collected ? report.riskScore : "n/a"}</div>
+          <div class="risk-score">${osint.coverage?.collected ? Number(report.riskScore) || 0 : "n/a"}</div>
           <div class="risk-label">${osint.coverage?.complete ? escapeHtml(localizeRiskLevel(riskLevel, pdfLang)) : (pdfLang === "it" ? "Valutazione incompleta" : "Incomplete assessment")}</div>
           <div class="risk-meter"><i></i></div>
         </div>
@@ -3051,6 +3086,7 @@ function buildReportHtml(report) {
         <p>${escapeHtml(pdfText.disclaimer)}</p>
       </section>
 
+      ${limitationsHtml(osint,pdfLang)}
       ${buildEvidenceSections(report, modules, pdfText)}
 
       <section class="section">
@@ -3078,7 +3114,7 @@ function buildReportHtml(report) {
 
 function reportTable(rows) {
   return `<table>${rows
-    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${value}</td></tr>`)
+    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${trustedFragments.get(value) ?? escapeHtml(String(value ?? "n/a"))}</td></tr>`)
     .join("")}</table>`;
 }
 
@@ -3270,14 +3306,13 @@ function buildSourceMatrixHtml(osint, modules, text = getPdfText("en")) {
     [text.collected, osint.collected_at ? new Date(osint.collected_at).toLocaleString() : "n/a", text.timestampNote]
   ];
 
-  const hasDns = Boolean(modules.dns || modules.mail_dns || modules.domain_posture?.modules?.dns);
-  const hasHttp = Boolean(modules.http || modules.domain_http || modules.domain_posture?.modules?.http);
-  const hasRegistry = Boolean(modules.rdap || modules.domain_posture?.modules?.rdap || modules.registry_screening || modules.vat_vies);
-  const coverageCards = [
-    [text.dnsMail, hasDns ? text.collectedStatus : text.gapStatus, hasDns ? text.dnsNoteOk : text.dnsNoteGap],
-    [text.httpSecurity, hasHttp ? text.collectedStatus : text.gapStatus, hasHttp ? text.httpNoteOk : text.httpNoteGap],
-    [text.registryCompliance, hasRegistry ? text.partialCollected : text.gapStatus, hasRegistry ? text.registryNoteOk : text.registryNoteGap]
-  ];
+  const labels = {
+    collected: text.collectedStatus, failed: text.gapStatus, rate_limited: fusionText("Limite raggiunto","Rate limited"),
+    not_configured: fusionText("Non configurata","Not configured"), not_applicable: fusionText("Non applicabile","Not applicable"),
+    not_offered: fusionText("Non inclusa","Not offered"),local_check: fusionText("Controllo locale","Local check")
+  };
+  const coverageCards = Object.entries(osint.coverage?.modules || {}).map(([name,status])=>
+    [name.replaceAll("_"," "),Object.hasOwn(labels,status)?labels[status]:text.gapStatus,""]);
 
   return `
     <div class="source-matrix">
@@ -3298,11 +3333,11 @@ function buildTechnicalAppendixHtml(osint, modules, text = getPdfText("en")) {
   const sources = Array.isArray(osint.sources_cited) ? osint.sources_cited : [];
   return `
     ${reportTable([
-      ["Entity", osint.email || osint.domain || osint.entity_value || "n/a"],
+      ["Entity", osint.entity_value || osint.email || osint.domain || "n/a"],
       [text.entityType, osint.entity_type || "domain"],
       [text.collected, osint.collected_at ? escapeHtml(new Date(osint.collected_at).toLocaleString()) : "n/a"],
-      [text.modulesExecuted, moduleNames.length ? moduleNames.map(escapeHtml).join("<br>") : "n/a"],
-      [text.sourcesCited, sources.length ? sources.map(escapeHtml).join("<br>") : "n/a"],
+      [text.modulesExecuted, htmlLines(moduleNames)],
+      [text.sourcesCited, htmlLines(sources)],
       [text.rawEvidence, text.rawEvidenceNote]
     ])}
   `;
@@ -3339,8 +3374,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["MX Records", formatPlainList(mailDns.mx)],
           ["A Records", formatPlainList(mailDns.a)],
-          ["SPF", mailDns.spf?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["DMARC", mailDns.dmarc?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["SPF", observedBadge(mailDns,mailDns.spf?.length,"spf","Present")],
+          ["DMARC", observedBadge(mailDns,mailDns.dmarc?.length,"dmarc","Present")],
           ["Module Status", mailDns.ok ? badgePlain("OK") : badgePlain("Failed", "fail")]
         ])}
       </section>
@@ -3351,7 +3386,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
           ["Source", "Have I Been Pwned"],
           ["Module Status", !breach.configured ? badgePlain("Not configured", "warn") : breach.ok ? badgePlain("OK") : badgePlain("Failed", "fail")],
           ["Breach Count", breach.ok ? String(breach.breach_count || 0) : "n/a"],
-          ["Top Breaches", breaches.length ? breaches.slice(0, 8).map((item) => escapeHtml(item.title || item.name || "Unknown breach")).join("<br>") : "n/a"],
+          ["Top Breaches", htmlLines(breaches.slice(0, 8).map(item => item.title || item.name))],
           ["Data Classes", formatPlainList([...new Set(breaches.flatMap((item) => item.data_classes || []))])],
           ["Error", breach.error || "n/a"]
         ])}
@@ -3362,9 +3397,9 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Status Code", domainHttp.status_code ?? "n/a"],
           ["Final URL", domainHttp.final_url || "n/a"],
-          ["HTTPS", domainHttp.has_https ? badgePlain("Confirmed") : badgePlain("Missing", "fail")],
-          ["HSTS", domainHttp.security_headers?.hsts ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["CSP", domainHttp.security_headers?.content_security_policy ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["HTTPS", observedBadge(domainHttp,domainHttp.has_https,"","Confirmed")],
+          ["HSTS", observedBadge(domainHttp,domainHttp.security_headers?.hsts,"","Present")],
+          ["CSP", observedBadge(domainHttp,domainHttp.security_headers?.content_security_policy,"","Present")],
           ["Server", domainHttp.security_headers?.server || "n/a"]
         ])}
       </section>
@@ -3397,8 +3432,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
           ["Domain Risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`],
           ["A Records", formatPlainList(domainModules.dns?.a)],
           ["MX Records", formatPlainList(domainModules.dns?.mx)],
-          ["HTTPS", domainModules.http?.checks?.has_https ? badgePlain("Confirmed") : badgePlain("Missing", "warn")],
-          ["DMARC", domainModules.dns?.dmarc?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["HTTPS", observedBadge(domainModules.http,domainModules.http?.checks?.has_https,"","Confirmed")],
+          ["DMARC", observedBadge(domainModules.dns,domainModules.dns?.dmarc?.length,"dmarc","Present")],
           ["RDAP Registrar", domainModules.rdap?.registrar || "n/a"],
           ["Error", domainPosture.error || "n/a"]
         ])}
@@ -3410,13 +3445,13 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
           ["VIES VAT", vatVies.vat_provided ? (vatVies.ok ? (vatVies.valid ? badgePlain("Valid") : badgePlain("Invalid", "fail")) : badgePlain("Unavailable", "warn")) : badgePlain("Not provided", "warn")],
           ["VIES Name", vatVies.name || "n/a"],
           ["VIES Request Date", vatVies.request_date || "n/a"],
-          ["Registry Verification", registry.configured ? (registry.ok ? badgePlain("Matched") : badgePlain("No match", "warn")) : badgePlain("Business plan", "warn")],
+          ["Registry Verification", registry.configured ? (registry.ok ? badgePlain("Matched") : badgePlain("Not verified", "warn")) : badgePlain("Not configured", "warn")],
           ["Registry Provider", registry.provider || "n/a"],
           ["Registry Matches", registry.match_count ?? "n/a"],
           ["Best Registry Match", registry.best_match?.name || "n/a"],
           ["Jurisdiction", registry.best_match?.jurisdiction_code || "n/a"],
           ["Registry Status", registry.best_match?.current_status || "n/a"],
-          ["Sanctions Screening", sanctions.configured ? badgePlain("Configured") : badgePlain("Business plan", "warn")],
+          ["Sanctions Screening", sanctions.configured ? badgePlain("Configured") : badgePlain("Not offered", "warn")],
           ["Registry Note", registry.note || registry.error || "n/a"],
           ["Sanctions Note", sanctions.note || sanctions.error || "n/a"]
         ])}
@@ -3456,9 +3491,9 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
       <section class="section">
         <h2>${escapeHtml(text.riskCoverage)}</h2>
         ${reportTable([
-          ["Risk Feed", riskFeed.configured ? badgePlain("Configured") : badgePlain("Business plan", "warn")],
+          ["Risk Feed", riskFeed.configured ? badgePlain("Configured") : badgePlain("Not offered", "warn")],
           ["Provider", riskFeed.provider || "Wallet risk feed"],
-          ["Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Available with licensed provider"],
+          ["Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Not covered by this report"],
           ["Note", riskFeed.note || riskFeed.error || "n/a"]
         ])}
       </section>
@@ -3505,8 +3540,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
           ["A Records", formatPlainList(dns.a)],
           ["MX Records", formatPlainList(dns.mx)],
           ["NS Records", formatPlainList(dns.ns)],
-          ["SPF", dns.spf?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["DMARC", dns.dmarc?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["SPF", observedBadge(dns,dns.spf?.length,"spf","Present")],
+          ["DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")],
           ["Module Status", dns.ok ? badgePlain("OK") : badgePlain("Failed", "fail")]
         ])}
       </section>
@@ -3516,11 +3551,11 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Status Code", http.https?.status_code ?? http.http?.status_code ?? "n/a"],
           ["Final URL", http.https?.final_url || http.http?.final_url || "n/a"],
-          ["HTTPS", http.checks?.has_https ? badgePlain("Confirmed") : badgePlain("Missing", "fail")],
-          ["HSTS", http.checks?.has_hsts ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["CSP", http.checks?.has_content_security_policy ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["X-Frame-Options", http.checks?.has_x_frame_options ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["X-Content-Type-Options", http.checks?.has_x_content_type_options ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["HTTPS", observedBadge(http,http.checks?.has_https,"","Confirmed")],
+          ["HSTS", observedBadge(http,http.checks?.has_hsts,"","Present")],
+          ["CSP", observedBadge(http,http.checks?.has_content_security_policy,"","Present")],
+          ["X-Frame-Options", observedBadge(http,http.checks?.has_x_frame_options,"","Present")],
+          ["X-Content-Type-Options", observedBadge(http,http.checks?.has_x_content_type_options,"","Present")],
           ["Server", http.security_headers?.server || "n/a"]
         ])}
       </section>
@@ -3542,6 +3577,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
 }
 
 function buildRecommendations(report, modules, findings) {
+  if (report.osintData?.coverage?.complete !== true) return [fusionText("Verificare le fonti non disponibili prima di prendere decisioni.","Verify unavailable sources independently before making decisions.")];
   const recommendations = [];
   const isEmailReport = (report.entityType || "").toLowerCase() === "email";
   const isCompanyReport = (report.entityType || "").toLowerCase() === "company";
@@ -3629,11 +3665,23 @@ function buildRecommendations(report, modules, findings) {
 
 function formatPlainList(values) {
   if (!Array.isArray(values) || values.length === 0) return "n/a";
-  return values.slice(0, 10).map((value) => escapeHtml(value)).join("<br>");
+  return htmlLines(values.slice(0, 10));
+}
+
+function htmlLines(values) {
+  if (!values.length) return "n/a";
+  const fragment = {};
+  trustedFragments.set(fragment, values.map(v => escapeHtml(String(v))).join("<br>"));
+  return fragment;
+}
+
+function observedBadge(module, present, record, positive) {
+  if (!module?.ok || (record && module.record_errors?.[record])) return badgeHtml(fusionText("Non verificato","Not verified"),"warn");
+  return present ? badgeHtml(positive) : badgeHtml(fusionText("Non rilevato","Not detected"),"warn");
 }
 
 function badgePlain(label, tone = "") {
-  return `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
+  return badgeHtml(label, tone);
 }
 
 function setDebug({ endpoint, status, raw, error }) {

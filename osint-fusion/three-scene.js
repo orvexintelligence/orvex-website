@@ -1,4 +1,4 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
+import * as THREE from "./vendor/three.module.js";
 
 const canvas = document.getElementById("orvex3d");
 window.orvex3dBoot = "v4";
@@ -11,7 +11,7 @@ if (canvas) {
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !matchMedia("(max-width: 720px)").matches && !navigator.connection?.saveData,
     alpha: true,
     powerPreference: "high-performance"
   });
@@ -179,7 +179,7 @@ if (canvas) {
   );
   globe.add(globeSurface);
 
-  const earthTextureUrl = "https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg";
+  const earthTextureUrl = new URL("./vendor/earth_atmos_2048.jpg", import.meta.url).href;
   new THREE.TextureLoader().load(
     earthTextureUrl,
     (texture) => {
@@ -727,8 +727,9 @@ if (canvas) {
     });
     particleField.rotation.y = -time * 0.025 * speed;
     renderer.render(scene, camera);
-    if (!reducedMotion.matches) schedule();
+    if (!reducedMotion.matches && !navigator.connection?.saveData) schedule();
   }
 
+  window.addEventListener("pagehide", e => { if (!e.persisted) renderer.dispose(); });
   animate();
 }

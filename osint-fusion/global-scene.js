@@ -1,4 +1,4 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
+import * as THREE from "./vendor/three.module.js";
 
 const canvas = document.getElementById("orvexGlobal3d");
 
@@ -10,7 +10,7 @@ if (canvas) {
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !matchMedia("(max-width: 720px)").matches && !navigator.connection?.saveData,
     alpha: true,
     powerPreference: "high-performance"
   });
@@ -102,16 +102,19 @@ if (canvas) {
   const activeColor = new THREE.Color();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0;
-  const schedule = () => { if (!frame && !document.hidden) frame = requestAnimationFrame(animate); };
+  let orbitVisible = false;
+  const schedule = () => { if (!frame && !document.hidden && !orbitVisible) frame = requestAnimationFrame(animate); };
+  window.addEventListener("fusion-orbit-visible", e => { orbitVisible = e.detail; schedule(); });
+  window.addEventListener("pagehide", e => { if (!e.persisted) renderer.dispose(); });
   document.addEventListener("visibilitychange", schedule);
   reducedMotion.addEventListener("change", schedule);
   window.addEventListener("resize", schedule);
   let lastRenderTime = 0;
   function animate(timestamp = 0) {
     frame = 0;
-    if (document.hidden) return;
-    if (!reducedMotion.matches) schedule();
-    if (!reducedMotion.matches && timestamp - lastRenderTime < 32) return;
+    if (document.hidden || orbitVisible) return;
+    if (!reducedMotion.matches && !navigator.connection?.saveData) schedule();
+    if (!reducedMotion.matches && timestamp && timestamp - lastRenderTime < 55) return;
     lastRenderTime = timestamp;
     const time = clock.getElapsedTime();
     const intensity = analysisActive ? 1 : 0;

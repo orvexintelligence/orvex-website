@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://orvex-osint-fusion-api.onrender.com http://127.0.0.1:8000; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self' https://checkout.stripe.com">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Orvex OSINT Fusion</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -293,23 +294,22 @@
         <div class="pricing-head">
           <p class="eyebrow">Commercial access</p>
           <h2>Plans for OSINT Fusion</h2>
-          <button type="button" class="ghost-button" id="restorePurchase">Restore purchased access</button>
+          <p>One free scan, no registration required.</p>
           <div class="billing-toggle" aria-label="Billing options">
             <button class="selected" data-billing="monthly">Monthly</button>
-            <button data-billing="annual">Annual - save 15%</button>
+            <button data-billing="annual">Annual - save 16.7%</button>
           </div>
         </div>
         <div class="pricing-grid">
           <article class="price-card">
             <span>Starter</span>
             <strong data-monthly="€29" data-annual="€290">€29</strong>
-            <em>/ analyst</em>
+            <em>/ month</em>
             <p>For solo analysts and early validation.</p>
             <ul>
               <li>Domain OSINT analysis</li>
               <li>Risk score and AI memo</li>
               <li>PDF export</li>
-              <li>One free live scan included</li>
             </ul>
             <button class="ghost-button activate-plan" data-plan="starter" type="button">Attiva</button>
           </article>
@@ -320,7 +320,6 @@
             <p>For teams that need supplier and domain due diligence.</p>
             <ul>
               <li>Everything in Starter</li>
-              <li>500 analyses per calendar month</li>
               <li>Higher scan allowance</li>
               <li>PDF export</li>
             </ul>
@@ -328,14 +327,10 @@
           </article>
           <article class="price-card">
             <span>Business</span>
-            <strong data-monthly="Custom" data-annual="Custom">Custom</strong>
-            <em>/ month</em>
+            <strong>On request</strong>
             <p>For security teams, compliance, and vendor risk workflows.</p>
             <ul>
-              <li>Team dashboard</li>
-              <li>Domain Watch integration</li>
-              <li>API access roadmap</li>
-              <li>Custom onboarding</li>
+              <li>Scope and terms agreed by quotation</li>
             </ul>
             <a
               class="ghost-button access-button"
@@ -343,6 +338,13 @@
             >Contattami</a>
           </article>
         </div>
+        <p id="salesSuspended" role="status" hidden>Purchases temporarily suspended</p>
+        <section id="guestPlanSummary" aria-live="polite" hidden>
+          <h3 id="guestPlanName"></h3><p id="guestPlanUsage"></p>
+          <button type="button" class="ghost-button" id="guestManage">Manage or cancel subscription</button>
+        </section>
+        <button type="button" class="ghost-button" id="restorePurchase">Restore purchased access</button>
+        <a id="portalLogin" hidden target="_blank" rel="noopener noreferrer">Stripe: billing portal</a>
         <p class="legal-note">
           OSINT Fusion provides lawful open-source intelligence and security posture analysis. It does not perform unauthorized access,
           exploitation, surveillance, or private-data collection.
@@ -401,14 +403,21 @@
         <p id="accessHint"></p>
         <label for="accessCode">Recovery code</label>
         <input id="accessCode" spellcheck="false" autocomplete="off" maxlength="64">
+        <button type="button" id="copyAccess">Copy</button>
+        <button type="button" id="downloadAccess">Download .txt</button>
+        <label id="saveControls"><input type="checkbox" id="codeSaved"><span id="savedLabel"></span></label>
+        <label><input type="checkbox" id="rememberAccess"><span id="rememberLabel"></span></label>
+        <button type="button" id="portalAccess"></button>
+        <button type="button" id="rotateAccess"></button>
         <p id="accessError" role="status"></p>
         <button type="button" class="primary-button" id="confirmAccess"></button>
+        <a id="secureCheckout" hidden target="_blank" rel="noopener noreferrer"></a>
         <button class="ghost-button" value="cancel">Close</button>
       </form>
     </dialog>
     <script src="guest-access.js?v=1"></script>
     <script src="app.js?v=182"></script>
     <script type="module" src="global-scene.js?v=4"></script>
-    <script type="module" src="three-scene.js?v=30"></script>
+    <script type="module" src="orbital-loader.js"></script>
   </body>
 </html>

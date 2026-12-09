@@ -1,0 +1,110 @@
+const {chromium}=require("playwright");
+const {fork,execFileSync}=require("node:child_process");
+const {once}=require("node:events");
+const fs=require("node:fs/promises"),path=require("node:path"),assert=require("node:assert/strict");
+const crypto=require("node:crypto");
+const fixtures=require("./review-fixtures.cjs");
+const root=path.join(__dirname,"..");
+(async()=>{
+ const sha=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();
+ const dirty=!!execFileSync("git",["status","--porcelain"],{cwd:root,encoding:"utf8"}).trim();
+ const dir=path.join(root,"..","fusion-preview-checks",sha+(dirty?"-worktree":""));
+ await fs.mkdir(dir,{recursive:true});
+ const preview=fork(path.join(__dirname,"preview-fusion.cjs"),[],{silent:true,env:{...process.env,FUSION_PREVIEW_PORT:"0"}});
+ let browser;
+ try {
+ const [port]=await once(preview,"message"),origin="http://127.0.0.1:"+port;
+ browser=await chromium.launch({channel:"msedge",headless:true,args:["--enable-unsafe-swiftshader"]});
+ const {getDocument}=await import("pdfjs-dist/legacy/build/pdf.mjs");
+ const {createCanvas}=require("@napi-rs/canvas");
+ const manifest={sha,dirty,time:new Date().toISOString(),node:process.version,browser:browser.version(),reports:[],viewports:[]};
+ for (const [view,w,h] of [["desktop",1440,900],["mobile",390,844],["compact",375,812],["wide-mobile",414,896]]) {
+  const page=await browser.newPage({viewport:{width:w,height:h}});
+  let checkoutEnabled=false,checkoutCalls=0,mode="current",pendingCode;
+  const errors=[],violations=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",m=>{if(m.type()==="error"&&!m.text().includes("404 (Not Found)"))errors.push(m.text());});
+  await page.exposeFunction("recordCsp",kind=>violations.push(kind));
+  await page.addInitScript(()=>document.addEventListener("securitypolicyviolation",e=>window.recordCsp(e.effectiveDirective)));
+  await page.route("**/*",route=>{
+    const u=new URL(route.request().url()),json=o=>route.fulfill({json:o});
+    if(u.hostname==="fonts.googleapis.com")return route.fulfill({contentType:"text/css",body:""});
+    if(u.origin!==origin)return route.abort();
+    if(u.pathname.endsWith("/capabilities"))return mode==="legacy"?route.fulfill({status:404,body:""}):json({api_version:2,guest_billing:checkoutEnabled,guest_portal:true});
+    if(u.pathname.endsWith("/checkout")){checkoutCalls++;pendingCode=route.request().headers()["x-fusion-access"];return json({url:"https://checkout.stripe.com/c/pay/fixture"});}
+    if(u.pathname==="/favicon.ico")return route.fulfill({status:204});
+    return route.continue();
+  });
+  await page.goto(origin);
+  await page.locator("#orvex3d").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1150);
+  const measure=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+    const c=document.createElement("canvas");c.width=128;c.height=128;
+    const ctx=c.getContext("2d");ctx.drawImage(document.querySelector("#orvex3d"),0,0,128,128);
+    const a=ctx.getImageData(0,0,128,128).data;let lit=0,sum=0;
+    for(let i=0;i<a.length;i+=4)if(a[i+3]>16&&a[i+2]>35){lit++;sum+=a[i+2];}
+    resolve({lit,sum});
+  })));
+  const first=await measure();await page.waitForTimeout(400);const second=await measure();
+  assert.ok(first.lit>10&&second.lit>10&&first.sum!==second.sum,"Globe blank or stationary: "+view+JSON.stringify({first,second}));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"viewport overflow: "+view);
+  if(w<720)assert.ok(await page.locator(".nav-item").evaluateAll(items=>items.filter(x=>x.offsetHeight).every(x=>x.getBoundingClientRect().height>=44)),"Small mobile navigation target");
+  await page.screenshot({path:path.join(dir,view+".png")});
+  let baselineMeanRGB=null;
+  if (["desktop","mobile"].includes(view)) {
+    const {PNG}=require("pngjs");
+    const baseline=await fs.readFile(path.join(root,"..","fusion-preview-checks",view+".png")).catch(()=>null);
+    if(baseline) {
+      const before=PNG.sync.read(baseline),after=PNG.sync.read(await fs.readFile(path.join(dir,view+".png")));
+      assert.equal(before.width,w);assert.equal(before.height,h);
+      let delta=0;
+      for(let i=0;i<before.data.length;i+=4)for(let k=0;k<3;k++)delta+=Math.abs(before.data[i+k]-after.data[i+k]);
+      baselineMeanRGB=delta/(w*h*3); assert.ok(baselineMeanRGB<24,"Overall visual drift: "+baselineMeanRGB);
+    }
+  }
+  manifest.viewports.push({view,w,h,first,second,baselineMeanRGB});
+  if(view==="desktop"||view==="mobile"){
+   mode="legacy";await page.locator('[data-plan="starter"]').click();
+   await page.waitForFunction(()=>document.querySelector("#toast").textContent.match(/sospesi|suspended/i));
+   assert.equal(checkoutCalls,0); mode="current";checkoutEnabled=true;
+   await page.locator('[data-plan="starter"]').click();await page.locator("#guestAccessDialog").waitFor();
+   assert.ok(await page.locator("#confirmAccess").isDisabled());
+   await page.locator("#copyAccess").click();
+   const download=page.waitForEvent("download");await page.locator("#downloadAccess").click();assert.equal((await download).suggestedFilename(),"orvex-access.txt");
+   await page.locator("#codeSaved").check();await page.locator("#confirmAccess").click();
+   await page.locator("#secureCheckout").waitFor();assert.equal(checkoutCalls,1);assert.equal(pendingCode.length,64);
+   await page.locator("#guestAccessDialog button[value=cancel]").click();
+   await page.locator("#entityInput").fill("example.invalid");await page.locator("#lawfulUseConsent").check();await page.locator("#runSearch").click();
+   await page.waitForSelector("body.has-live-report");await page.reload();await page.waitForSelector("body.has-live-report");
+   await page.locator("#newCase").click();assert.equal(await page.evaluate(()=>sessionStorage.getItem("ORVEX_LAST_ANALYSIS_REPORT")),null);
+   for(const [kind,data] of Object.entries(fixtures))for(const lang of ["en","it"]){
+    const html=await page.evaluate(({data,kind,lang})=>{
+     applyLanguage(lang);renderSimpleReport(data.entity_value,data);
+     const report=state.lastAnalysis;
+     const probe='<fusion-probe data-fusion-probe="1">sample</fusion-probe>';
+     function fuzz(v){return typeof v==="string"?v+probe:Array.isArray(v)?v.map(fuzz):v&&typeof v==="object"?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,fuzz(x)])):v;}
+     const inspect=r=>{const doc=new DOMParser().parseFromString(buildReportHtml(r),"text/html");
+      if(doc.querySelector("fusion-probe,[data-fusion-probe],script,[onload],[onerror]"))throw Error("Unsafe report: "+kind);
+      if(!doc.querySelector('meta[http-equiv="Content-Security-Policy"]'))throw Error("Missing CSP");};
+     const mutated=fuzz(report);inspect(mutated);mutated.entityType=kind;inspect(mutated);
+     return buildReportHtml(report);
+    },{data,kind,lang});
+    const name=[view,kind,lang].join("-"),printer=await browser.newPage({viewport:{width:w,height:h}});
+    await printer.setContent(html);const bytes=await printer.pdf({preferCSSPageSize:true,printBackground:true,path:path.join(dir,name+".pdf")});await printer.close();
+    const loading=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});const pdf=await loading.promise;let pages=pdf.numPages;
+    for(let n=1;n<=pages;n++){const p=await pdf.getPage(n);const vp=p.getViewport({scale:.8});
+     const canvas=createCanvas(Math.ceil(vp.width),Math.ceil(vp.height));await p.render({canvas,canvasContext:canvas.getContext("2d"),viewport:vp}).promise;
+     assert.ok((await p.getTextContent()).items.length>0,"Empty page "+name+":"+n);
+     await fs.writeFile(path.join(dir,name+"-"+n+".png"),canvas.toBuffer("image/png"));p.cleanup();}
+    await loading.destroy();manifest.reports.push({name,pages,sha256:crypto.createHash("sha256").update(bytes).digest("hex")});
+   }
+   await page.evaluate(()=>exportProfessionalPdf());
+   assert.equal(await page.locator("#fusionPrintFrame").getAttribute("sandbox"),"allow-same-origin allow-modals");
+  }
+  assert.deepEqual(errors,[],view+": "+JSON.stringify(errors));assert.deepEqual(violations,[]);await page.close();
+ }
+ assert.equal(manifest.reports.length,20);
+ await fs.writeFile(path.join(dir,"manifest.json"),JSON.stringify(manifest,null,2));
+ console.log("PASS: 4 viewports; 20 PDFs plus per-page PNG; both languages; DOM and browser checks. "+dir);
+ }finally{if(browser)await browser.close();preview.kill();}
+})().catch(e=>{console.error(e.stack);process.exitCode=1;});

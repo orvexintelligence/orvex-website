@@ -2352,3 +2352,8 @@ body:not(.has-live-report) :is(.confidence, .kpi-grid, .workspace) { display: no
 #guestAccessDialog::backdrop { background: rgb(3 9 18 / 80%); }
 #guestAccessDialog input { box-sizing: border-box; display: block; width: 100%; margin: .6rem 0; font-family: monospace; }
 #guestAccessDialog button { margin: .3rem 0; }
+.print-frame { position: fixed; width: 1px; height: 1px; border: 0; left: -100px; }
+@media (max-width: 720px) {
+  .nav { overflow-x: auto; scrollbar-width: thin; }
+  button, .nav-item, .access-button { min-height: 44px; }
+}
