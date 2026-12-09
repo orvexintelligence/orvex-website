@@ -1,4 +1,4 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
+import * as THREE from "./vendor/three.module.js";
 
 const canvas = document.getElementById("orvex3d");
 window.orvex3dBoot = "v4";
@@ -11,7 +11,7 @@ if (canvas) {
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !matchMedia("(max-width: 720px)").matches && !navigator.connection?.saveData,
     alpha: true,
     powerPreference: "high-performance"
   });
@@ -179,7 +179,7 @@ if (canvas) {
   );
   globe.add(globeSurface);
 
-  const earthTextureUrl = "https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg";
+  const earthTextureUrl = new URL("./vendor/earth_atmos_2048.jpg", import.meta.url).href;
   new THREE.TextureLoader().load(
     earthTextureUrl,
     (texture) => {
@@ -616,7 +616,7 @@ if (canvas) {
     camera.aspect = clientWidth / Math.max(clientHeight, 1);
     camera.position.set(0, isMobile ? 1.08 : 1.4, isMobile ? 10.95 : 9.2);
     root.position.set(isMobile ? 0 : 2.45, isMobile ? -1.92 : 0.05, isMobile ? -1.42 : -0.8);
-    root.scale.setScalar(isMobile ? 0.76 : 0.92);
+    root.scale.setScalar(isMobile ? 0.88 : 0.92);
     camera.updateProjectionMatrix();
   }
 
@@ -624,14 +624,27 @@ if (canvas) {
   resize();
 
   const clock = new THREE.Clock();
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let visible = true;
+  let nextFrame = 0;
+  const schedule = () => {
+    if (!document.hidden && visible && !nextFrame) nextFrame = requestAnimationFrame(animate);
+  };
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); }).observe(canvas);
+  document.addEventListener("visibilitychange", schedule);
+  reducedMotion.addEventListener("change", schedule);
+  window.addEventListener("resize", schedule);
   const activeColor = new THREE.Color();
   let analysisActive = false;
   window.addEventListener("orvex-analysis-state", (event) => {
     analysisActive = Boolean(event.detail?.active);
+    schedule();
   });
 
   function animate() {
-    const time = clock.getElapsedTime();
+    nextFrame = 0;
+    if (!visible || document.hidden) return;
+    const time = reducedMotion.matches ? 1.5 : clock.getElapsedTime();
     const intensity = analysisActive ? 1 : 0;
     const speed = analysisActive ? 1.8 : 1;
     activeColor.copy(palette.blue).lerp(palette.amber, intensity * 0.5).lerp(palette.cyan, intensity * 0.35);
@@ -714,8 +727,9 @@ if (canvas) {
     });
     particleField.rotation.y = -time * 0.025 * speed;
     renderer.render(scene, camera);
-    requestAnimationFrame(animate);
+    if (!reducedMotion.matches && !navigator.connection?.saveData) schedule();
   }
 
+  window.addEventListener("pagehide", e => { if (!e.persisted) renderer.dispose(); });
   animate();
 }

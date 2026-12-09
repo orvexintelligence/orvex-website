@@ -1,6 +1,7 @@
 // Public deployment configuration. These values are safe for the browser.
 // Never add server-side secret keys here.
 (() => {
+  window.ORVEX_STRIPE_PORTAL_LOGIN_URL = window.ORVEX_STRIPE_PORTAL_LOGIN_URL || "";
   const localHosts = new Set(["127.0.0.1", "localhost"]);
   const isLocal = localHosts.has(window.location.hostname);
   const fallbackApi = isLocal
@@ -18,7 +19,7 @@
     savedApi = "";
   }
 
-  window.ORVEX_API_BASE_URL = window.ORVEX_API_BASE_URL || savedApi || fallbackApi;
+  window.ORVEX_API_BASE_URL = isLocal && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(savedApi) ? savedApi : fallbackApi;
   window.ORVEX_SUPABASE_URL = window.ORVEX_SUPABASE_URL || "";
   window.ORVEX_SUPABASE_ANON_KEY = window.ORVEX_SUPABASE_ANON_KEY || "";
 })();
