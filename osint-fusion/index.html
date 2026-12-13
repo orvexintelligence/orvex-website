@@ -1,9 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" hidden>
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://orvex-osint-fusion-api.onrender.com http://127.0.0.1:8000; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self' https://checkout.stripe.com">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>html[hidden] { display: none !important; }</style>
+    <script src="frame-guard.js"></script>
     <title>Orvex OSINT Fusion</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -295,6 +297,7 @@
           <p class="eyebrow">Commercial access</p>
           <h2>Plans for OSINT Fusion</h2>
           <p>One free scan, no registration required.</p>
+          <p>One-time payment. No automatic renewal or rollover.</p>
           <div class="billing-toggle" aria-label="Billing options">
             <button class="selected" data-billing="monthly">Monthly</button>
             <button data-billing="annual">Annual - save 16.7%</button>
@@ -307,7 +310,7 @@
             <em>/ month</em>
             <p>For solo analysts and early validation.</p>
             <ul>
-              <li>Domain OSINT analysis</li>
+              <li>100 analyses per purchase month</li>
               <li>Risk score and AI memo</li>
               <li>PDF export</li>
             </ul>
@@ -320,7 +323,7 @@
             <p>For teams that need supplier and domain due diligence.</p>
             <ul>
               <li>Everything in Starter</li>
-              <li>Higher scan allowance</li>
+              <li>500 analyses per purchase month</li>
               <li>PDF export</li>
             </ul>
             <button class="primary-button activate-plan" data-plan="pro" type="button">Attiva</button>
@@ -338,9 +341,10 @@
             >Contattami</a>
           </article>
         </div>
-        <p id="salesSuspended" role="status" hidden>Purchases temporarily suspended</p>
+        <p id="salesSuspended" role="status">Purchases temporarily suspended</p>
         <section id="guestPlanSummary" aria-live="polite" hidden>
           <h3 id="guestPlanName"></h3><p id="guestPlanUsage"></p>
+          <select id="packageChoice" hidden aria-label="Package"></select>
           <button type="button" class="ghost-button" id="guestManage">Manage or cancel subscription</button>
         </section>
         <button type="button" class="ghost-button" id="restorePurchase">Restore purchased access</button>
@@ -379,7 +383,7 @@
             <div class="legal-card">
               <i>02</i>
               <strong><a href="legal/terms.html" target="_blank" rel="noopener">Terms and Conditions</a></strong>
-              <span id="legalTermsDesc">Defines subscription access, payment renewal, cancellation, acceptable use, service availability, report limitations, refunds, and liability limits.</span>
+              <span id="legalTermsDesc">Covers one-time packages, historical subscriptions, acceptable use, availability, report limitations and refunds.</span>
             </div>
             <div class="legal-card">
               <i>03</i>
@@ -408,15 +412,14 @@
         <label id="saveControls"><input type="checkbox" id="codeSaved"><span id="savedLabel"></span></label>
         <label><input type="checkbox" id="rememberAccess"><span id="rememberLabel"></span></label>
         <button type="button" id="portalAccess"></button>
-        <button type="button" id="rotateAccess"></button>
         <p id="accessError" role="status"></p>
         <button type="button" class="primary-button" id="confirmAccess"></button>
         <a id="secureCheckout" hidden target="_blank" rel="noopener noreferrer"></a>
         <button class="ghost-button" value="cancel">Close</button>
       </form>
     </dialog>
-    <script src="guest-access.js?v=1"></script>
-    <script src="app.js?v=182"></script>
+    <script src="guest-access.js?v=2"></script>
+    <script src="app.js?v=183"></script>
     <script type="module" src="global-scene.js?v=4"></script>
     <script type="module" src="orbital-loader.js"></script>
   </body>

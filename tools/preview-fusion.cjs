@@ -12,7 +12,7 @@ const server=http.createServer((req, res) => {
     res.setHeader("Content-Type","application/javascript");
     return res.end("window.ORVEX_API_BASE_URL=location.origin;document.title='Preview | OSINT Fusion';");
   }
-  if (route === "/api/v1/capabilities") return json(200,{api_version:2,guest_billing:false,guest_portal:false});
+  if (route === "/api/v1/capabilities") return json(200,{api_version:3,package_sales:false,guest_billing:false,guest_portal:false});
   if (route === "/api/v1/session/location") return json(200,{available:false});
   if (route === "/api/v1/me") return json(200, {plan:"free",usage:{used:0,limit:1,remaining:1}});
   if (route === "/api/v1/legal/accept") return json(200,{ok:true});

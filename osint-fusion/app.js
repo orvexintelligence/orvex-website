@@ -98,6 +98,9 @@ const BASE_TO_IT = {
   "JS Error": "Errore JS",
   "Export PDF": "Esporta PDF",
   "Request access": "Richiedi accesso",
+  "100 analyses per purchase month": "100 analisi per ogni mese del pacchetto",
+  "500 analyses per purchase month": "500 analisi per ogni mese del pacchetto",
+  "One-time payment. No automatic renewal or rollover.": "Pagamento unico. Nessun rinnovo automatico o cumulo delle analisi.",
   "Sign in": "Accedi",
   "Sign in / Create account": "Accedi / Crea account",
   "Create new account": "Crea nuovo account",
@@ -1020,7 +1023,7 @@ function updateLegalCopy(lang) {
       legalPrivacyDesc:
         "Explains account data, audit logs, IP addresses, OSINT reports, third-party providers, payment processors, retention, security controls, and user privacy rights.",
       legalTermsDesc:
-        "Defines subscription access, payment renewal, cancellation, acceptable use, service availability, report limitations, refunds, and liability limits.",
+        "Covers one-time packages, historical subscriptions, acceptable use, availability, report limitations and refunds.",
       legalUseDesc:
         "Prohibits stalking, doxxing, harassment, unauthorized access, exploitation, credential abuse, unlawful profiling, surveillance, and misuse of personal data.",
       legalDisclaimerDesc:
@@ -1036,7 +1039,7 @@ function updateLegalCopy(lang) {
       legalPrivacyDesc:
         "Spiega dati account, audit log, indirizzi IP, report OSINT, provider terzi, processori di pagamento, conservazione, controlli di sicurezza e diritti privacy degli utenti.",
       legalTermsDesc:
-        "Definisce accesso all'abbonamento, rinnovo pagamenti, cancellazione, uso accettabile, disponibilita del servizio, limiti dei report, rimborsi e limiti di responsabilita.",
+        "Descrive pacchetti a pagamento unico, abbonamenti storici, uso consentito, disponibilità, limiti dei report e rimborsi.",
       legalUseDesc:
         "Vieta stalking, doxxing, molestie, accessi non autorizzati, exploit, abuso di credenziali, profilazione illecita, sorveglianza e uso improprio di dati personali.",
       legalDisclaimerDesc:
@@ -1083,7 +1086,6 @@ function setupLanguageSwitch() {
 }
 
 async function openStripeCheckout(plan) {
-  if (fusionAccessHeader()["x-fusion-access"]) return fusionGuestPortal();
   if (!(await fusionSalesAvailable())) {
     showToast(currentLanguage === "it" ? "Acquisti temporaneamente sospesi" : "Purchases temporarily suspended", "error");
     return;
@@ -1206,7 +1208,11 @@ function renderAccountStatus(data = {}) {
   byId("guestPlanSummary").hidden=!guestPaid;
   if (guestPaid) {
     byId("guestPlanName").textContent="OSINT Fusion "+data.plan;
-    byId("guestPlanUsage").textContent=fusionText("Analisi utilizzate: ","Analyses used: ")+(data.usage?.used ?? "-")+" / "+(data.usage?.limit ?? "-");
+    byId("guestPlanUsage").textContent=fusionText("Analisi utilizzate: ","Analyses used: ")+(data.usage?.used ?? "-")+" / "+(data.usage?.limit ?? "-")+
+      fusionText(" · Residue: "," · Remaining: ")+(data.usage?.remaining??"-")+
+      (data.usage?.expires_at?fusionText(" · Scadenza: "," · Expires: ")+new Date(data.usage.expires_at).toLocaleString(currentLanguage):"");
+    byId("guestManage").hidden=data.usage?.kind==="package";
+    drawPackageChoice();
   }
   const status = byId("authStatus");
   const signIn = byId("signInButton");
@@ -2085,7 +2091,7 @@ function renderSimpleReport(inputDomain, data) {
   byId("riskScoreLabel").textContent = riskLabel(score).replace(" risk", "");
   byId("dossierName").textContent = displayEntity;
   byId("riskPill").textContent = riskLabel(score);
-  byId("dossierSummary").textContent = summary;
+  byId("dossierSummary").textContent = (data?.osint_data?.briefing_source==="local"?fusionText("Briefing locale · ","Local briefing · "):"")+summary;
   byId("tags").innerHTML = [
     "Backend 200 OK",
     entityType === "email" ? "Identity Shield" : entityType === "company" ? "Company Due Diligence" : entityType === "wallet" ? "Wallet Risk" : entityType === "person" ? "Identity Review" : "Live OSINT",
@@ -3059,7 +3065,7 @@ function buildReportHtml(report) {
           <div class="risk-meter"><i></i></div>
         </div>
         <div class="memo">
-          <h2>${escapeHtml(pdfText.executiveBriefing)}</h2>
+          <h2>${escapeHtml(pdfText.executiveBriefing)}${osint.briefing_source==="local"?(currentLanguage==="it"?" · Locale":" · Local"):""}</h2>
           <p>${escapeHtml(report.summary)}</p>
         </div>
       </section>

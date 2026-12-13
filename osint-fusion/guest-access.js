@@ -17,6 +17,34 @@ function fusionRemember(code,remember) {
   if (remember) localStorage.setItem("fusion.remembered",code);
   else localStorage.removeItem("fusion.remembered");
 }
+function savedPackages() {
+  const read=s=>{try {return JSON.parse(s.getItem("fusion.packages")||"[]");}catch{return [];}};
+  return [...new Map([...read(localStorage),...read(sessionStorage)].map(p=>[p.code,p])).values()];
+}
+function updatePackages(secret,usage,plan,remember) {
+  const entry={code:secret,plan,end:usage.expires_at||null,remaining:usage.remaining};
+  for(const storage of [sessionStorage,localStorage]){
+    let list=[]; try{list=JSON.parse(storage.getItem("fusion.packages")||"[]");}catch{}
+    list=list.filter(p=>p.code!==secret);
+    if(storage===sessionStorage||remember)list.push(entry);
+    storage.setItem("fusion.packages",JSON.stringify(list));
+  }
+}
+function drawPackageChoice() {
+  const select=document.getElementById("packageChoice");
+  const list=savedPackages().filter(p=>!p.end||Date.parse(p.end)>Date.now()).sort((a,b)=>(Date.parse(a.end)||Infinity)-(Date.parse(b.end)||Infinity));
+  select.replaceChildren();select.hidden=list.length<2;
+  for(const [i,p] of list.entries()){
+    const option=document.createElement("option");option.value=String(i);
+    option.textContent=p.plan+" · "+(p.end?new Date(p.end).toLocaleDateString(currentLanguage):fusionText("Storico","Legacy"))+" · "+(p.remaining??"-")+
+      (i===0&&p.end?fusionText(" · Scade prima"," · Expires first"):"");
+    option.selected=p.code===fusionCode();select.append(option);
+  }
+  select.onchange=async()=>{const p=list[Number(select.value)];try {
+    const remembered=JSON.parse(localStorage.getItem("fusion.packages")||"[]").some(v=>v.code===p.code);
+    if(await fusionActivate(p.code,remembered))return;
+  }catch{}drawPackageChoice();showToast(fusionText("Accesso non confermato","Access not confirmed"),"error");};
+}
 function portalLogin(value) {
   if (!/^https:\/\/billing\.stripe\.com\/p\/login\/[A-Za-z0-9_]+$/.test(value || "")) return;
   const a=document.getElementById("portalLogin");
@@ -28,7 +56,7 @@ async function fusionSalesAvailable() {
     const r=await fetch(fusionUrl("capabilities"),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(7000)});
     if (!r.ok) return false;
     const c=await r.json(); portalLogin(c.portal_login_url);
-    return c.api_version===2 && c.guest_billing===true && c.guest_portal===true;
+    return c.api_version===3 && c.package_sales===true;
   } catch { return false; }
 }
 async function fusionGuestPortal(secret=fusionCode()) {
@@ -46,6 +74,7 @@ async function fusionActivate(secret,remember) {
   if (!r.ok) return false;
   const data=await r.json();
   if (!["pro","starter"].includes(data.plan)) return false;
+  updatePackages(secret,data.usage||{},data.plan,remember);
   fusionRemember(secret,remember); sessionStorage.removeItem("fusion.pending"); sessionStorage.removeItem("fusion.rememberPending");
   state.serverUsage={...data.usage,plan:data.plan}; renderAccountStatus(data);
   return true;
@@ -72,13 +101,12 @@ function fusionAccessDialog(plan=null) {
     (fusionCode() || sessionStorage.getItem("fusion.pending") || "");
   el("accessTitle").textContent=plan ? plan.toUpperCase() : tx("Recupera accesso","Restore access");
   el("accessHint").textContent=plan ? tx("Salva il codice prima di pagare. Chi lo possiede puo usare il piano.","Save this code before paying. Anyone with it can use the plan.") :
-    tx("Inserisci il codice salvato. Per le fatture puoi aprire il portale anche dopo la disdetta.","Enter your saved code. Billing remains available after cancellation.");
+    tx("Inserisci il codice salvato. Se lo hai perso, contatta l’assistenza dalla casella usata per il pagamento.","Enter your saved code. If it is lost, contact support from the mailbox used for payment.");
   el("savedLabel").textContent=tx("Ho salvato il codice","I saved the code");
   el("rememberLabel").textContent=tx("Ricorda su questo dispositivo privato","Remember on this private device");
   el("copyAccess").textContent=tx("Copia","Copy"); el("downloadAccess").textContent=tx("Scarica .txt","Download .txt");
   el("portalAccess").textContent=tx("Gestisci o disdici abbonamento","Manage or cancel subscription");
-  el("rotateAccess").textContent=tx("Sostituisci codice","Replace code");
-  el("saveControls").hidden=!plan; el("portalAccess").hidden=!!plan; el("rotateAccess").hidden=!!plan;
+  el("saveControls").hidden=!plan; el("portalAccess").hidden=true;
   const checkoutLink=el("secureCheckout"); checkoutLink.hidden=true; checkoutLink.removeAttribute("href");
   checkoutLink.textContent=tx("Apri pagamento sicuro","Open secure checkout");
   saved.checked=false; remember.checked=false; error.textContent="";
@@ -91,15 +119,6 @@ function fusionAccessDialog(plan=null) {
     const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="orvex-access.txt"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   };
   el("portalAccess").onclick=()=>fusionGuestPortal(code.value.trim());
-  el("rotateAccess").onclick=async()=>{
-    if (!fusionTrustedBackend() || !confirm(tx("Sostituire il codice precedente?","Replace the previous code?"))) return;
-    try {
-      const r=await fetch(fusionUrl("billing/guest-rotate"),{method:"POST",headers:{"x-fusion-access":code.value.trim()},redirect:"error",cache:"no-store"});
-      const d=await r.json(); if (!r.ok || !/^[0-9a-f]{64}$/.test(d.code)) throw new Error();
-      code.value=d.code; fusionRemember(d.code,remember.checked);
-      error.textContent=tx("Salva il nuovo codice ora.","Save your new code now.");
-    } catch {error.textContent=tx("Sostituzione non confermata.","Replacement not confirmed.");}
-  };
   submit.onclick=async()=>{
     const secret=code.value.trim(); if (!fusionTrustedBackend() || !/^[a-f0-9]{64}$/.test(secret) || (plan && !saved.checked)) return;
     submit.disabled=true;

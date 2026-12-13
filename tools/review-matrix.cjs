@@ -8,6 +8,11 @@ const root=path.join(__dirname,"..");
 (async()=>{
  const sha=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();
  const dirty=!!execFileSync("git",["status","--porcelain"],{cwd:root,encoding:"utf8"}).trim();
+ const backend=process.env.FUSION_REVIEW_BACKEND||path.join(root,"..","fusion-api-enterprise","backend");
+ const python=process.env.FUSION_REVIEW_PYTHON||path.join(root,"..","fusion-env312","Scripts","python.exe");
+ const assessed=JSON.parse(execFileSync(python,["-c","import json,sys;from services.coverage import assess_coverage; print(json.dumps({k:assess_coverage(v['osint_data']) for k,v in json.load(sys.stdin).items()}))"],
+   {cwd:backend,input:JSON.stringify(fixtures),encoding:"utf8"}));
+ for(const k of Object.keys(fixtures)) fixtures[k].osint_data=assessed[k];
  const dir=path.join(root,"..","fusion-preview-checks",sha+(dirty?"-worktree":""));
  await fs.mkdir(dir,{recursive:true});
  const preview=fork(path.join(__dirname,"preview-fusion.cjs"),[],{silent:true,env:{...process.env,FUSION_PREVIEW_PORT:"0"}});
@@ -30,12 +35,20 @@ const root=path.join(__dirname,"..");
     const u=new URL(route.request().url()),json=o=>route.fulfill({json:o});
     if(u.hostname==="fonts.googleapis.com")return route.fulfill({contentType:"text/css",body:""});
     if(u.origin!==origin)return route.abort();
-    if(u.pathname.endsWith("/capabilities"))return mode==="legacy"?route.fulfill({status:404,body:""}):json({api_version:2,guest_billing:checkoutEnabled,guest_portal:true});
+    if(u.pathname.endsWith("/capabilities"))return mode==="legacy"?route.fulfill({status:404,body:""}):json({api_version:3,package_sales:checkoutEnabled,guest_portal:true});
     if(u.pathname.endsWith("/checkout")){checkoutCalls++;pendingCode=route.request().headers()["x-fusion-access"];return json({url:"https://checkout.stripe.com/c/pay/fixture"});}
+    if(u.pathname.endsWith("/me") && route.request().headers()["x-fusion-access"]){
+      const pro=route.request().headers()["x-fusion-access"]==="b".repeat(64);
+      return json({plan:pro?"pro":"starter",usage:{kind:"package",used:1,remaining:pro?499:99,limit:pro?500:100,expires_at:pro?"2099-03-01T10:00:00Z":"2099-02-01T10:00:00Z"}});
+    }
     if(u.pathname==="/favicon.ico")return route.fulfill({status:204});
     return route.continue();
   });
   await page.goto(origin);
+  const embedded=await page.evaluateHandle(()=>{const f=document.createElement("iframe");f.src=location.href;document.body.append(f);return f;});
+  await (await embedded.asElement().contentFrame()).waitForLoadState("load");
+  assert.ok(await embedded.evaluate(f=>f.contentDocument.documentElement.hidden),"Embedding must not expose the UI");
+  await embedded.evaluate(f=>f.remove());
   await page.locator("#orvex3d").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1150);
   const measure=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
@@ -74,11 +87,20 @@ const root=path.join(__dirname,"..");
    await page.locator("#codeSaved").check();await page.locator("#confirmAccess").click();
    await page.locator("#secureCheckout").waitFor();assert.equal(checkoutCalls,1);assert.equal(pendingCode.length,64);
    await page.locator("#guestAccessDialog button[value=cancel]").click();
+   for(const letter of ["a","b"]){
+     await page.locator("#restorePurchase").click();await page.locator("#accessCode").fill(letter.repeat(64));
+     await page.locator("#confirmAccess").click();await page.locator("#guestAccessDialog").waitFor({state:"hidden"});
+   }
+   assert.equal(await page.locator("#packageChoice option").count(),2);
+   await page.locator("#packageChoice").selectOption("0");
+   await page.waitForFunction(()=>document.querySelector("#guestPlanUsage").textContent.includes("99")&&!document.querySelector("#guestPlanUsage").textContent.includes("499"));
+   assert.ok(await page.locator("#guestManage").isHidden());
+   assert.equal(await page.evaluate(()=>localStorage.getItem("fusion.packages")), "[]");
    await page.locator("#entityInput").fill("example.invalid");await page.locator("#lawfulUseConsent").check();await page.locator("#runSearch").click();
    await page.waitForSelector("body.has-live-report");await page.reload();await page.waitForSelector("body.has-live-report");
    await page.locator("#newCase").click();assert.equal(await page.evaluate(()=>sessionStorage.getItem("ORVEX_LAST_ANALYSIS_REPORT")),null);
    for(const [kind,data] of Object.entries(fixtures))for(const lang of ["en","it"]){
-    const html=await page.evaluate(({data,kind,lang})=>{
+    await page.evaluate(({data,kind,lang})=>{
      applyLanguage(lang);renderSimpleReport(data.entity_value,data);
      const report=state.lastAnalysis;
      const probe='<fusion-probe data-fusion-probe="1">sample</fusion-probe>';
@@ -87,8 +109,13 @@ const root=path.join(__dirname,"..");
       if(doc.querySelector("fusion-probe,[data-fusion-probe],script,[onload],[onerror]"))throw Error("Unsafe report: "+kind);
       if(!doc.querySelector('meta[http-equiv="Content-Security-Policy"]'))throw Error("Missing CSP");};
      const mutated=fuzz(report);inspect(mutated);mutated.entityType=kind;inspect(mutated);
-     return buildReportHtml(report);
+     document.getElementById("fusionPrintFrame")?.remove();
     },{data,kind,lang});
+    await page.locator("#exportReportSearch:visible, #exportReportInline:visible, #exportReport:visible").first().click();
+    const frame=page.locator("#fusionPrintFrame");
+    assert.equal(await frame.getAttribute("sandbox"),"allow-same-origin allow-modals");
+    await frame.contentFrame().locator("body h1").first().waitFor({state:"attached"});
+    const html=await frame.evaluate(f=>f.contentDocument.documentElement.outerHTML);
     const name=[view,kind,lang].join("-"),printer=await browser.newPage({viewport:{width:w,height:h}});
     await printer.setContent(html);const bytes=await printer.pdf({preferCSSPageSize:true,printBackground:true,path:path.join(dir,name+".pdf")});await printer.close();
     const loading=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});const pdf=await loading.promise;let pages=pdf.numPages;
@@ -104,6 +131,9 @@ const root=path.join(__dirname,"..");
   assert.deepEqual(errors,[],view+": "+JSON.stringify(errors));assert.deepEqual(violations,[]);await page.close();
  }
  assert.equal(manifest.reports.length,20);
+ manifest.images={};
+ for(const file of (await fs.readdir(dir)).filter(n=>n.endsWith(".png")).sort())
+   manifest.images[file]=crypto.createHash("sha256").update(await fs.readFile(path.join(dir,file))).digest("hex");
  await fs.writeFile(path.join(dir,"manifest.json"),JSON.stringify(manifest,null,2));
  console.log("PASS: 4 viewports; 20 PDFs plus per-page PNG; both languages; DOM and browser checks. "+dir);
  }finally{if(browser)await browser.close();preview.kill();}

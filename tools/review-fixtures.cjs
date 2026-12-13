@@ -11,5 +11,4 @@ const modules={domain:d,email:e,company:{company_profile:{company_name:"Fixture 
 module.exports=Object.fromEntries(Object.entries(modules).map(([kind,mods])=>[kind,{
  entity_value:"Synthetic "+kind,entity_type:kind,risk_score:12,summary:"SIMULAZIONE / SIMULATION: synthetic evidence, no external lookup.",
  osint_data:{entity_type:kind,entity_value:"Synthetic "+kind,modules:mods,risk:{risk_score:12,risk_level:"low",findings:["Synthetic finding"]},
- sources_cited:["synthetic"],coverage:{collected:1,applicable:1,complete:true,modules:{fixture:"collected"},
- limitations:[{code:"fixture",it:"Solo dati di prova.",en:"Fixture data only."}]}}}]));
+ briefing_source:"local"}}]));
