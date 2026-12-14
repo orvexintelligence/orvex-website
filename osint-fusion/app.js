@@ -169,7 +169,7 @@ const BASE_TO_IT = {
   "Annual - save 16.7%": "Annuale - risparmia il 16,7%",
   "For solo analysts and early validation.": "Per analisti singoli e prime validazioni.",
   "Domain OSINT analysis": "Analisi OSINT domini",
-  "Risk score and AI memo": "Risk score e memo AI",
+  "Local briefing; AI analysis when available": "Briefing locale; elaborazione AI se disponibile",
   "PDF export": "Export PDF",
   "Saved case history": "Storico casi salvato",
   "For teams that need supplier and domain due diligence.": "Per team che fanno due diligence su fornitori e domini.",
@@ -185,8 +185,8 @@ const BASE_TO_IT = {
   "Contact me": "Contattami",
   "Custom": "Su richiesta",
   "/ analyst": "/ analista",
-  "/ month": "/ mese",
-  "/ year": "/ anno",
+  "once for 1 month": "una tantum per 1 mese",
+  "once for 12 months": "una tantum per 12 mesi",
   "Run an analysis to populate DNS records.": "Avvia un'analisi per popolare i record DNS.",
   "Run an analysis to inspect HTTP security headers.": "Avvia un'analisi per ispezionare gli header HTTP.",
   "Run an analysis to inspect RDAP registration data.": "Avvia un'analisi per ispezionare i dati RDAP.",
@@ -241,8 +241,8 @@ const I18N = {
     contactMe: "Contact me",
     annual: "Annual pricing selected",
     monthly: "Monthly pricing selected",
-    year: "/ year",
-    month: "/ month",
+    year: "once for 12 months",
+    month: "once for 1 month",
     invalidDomain: "Enter a valid domain before running analysis",
     reportRendered: "Report rendered from backend response",
     newCase: "Ready for a new domain analysis",
@@ -260,8 +260,8 @@ const I18N = {
     contactMe: "Contattami",
     annual: "Prezzo annuale selezionato",
     monthly: "Prezzo mensile selezionato",
-    year: "/ anno",
-    month: "/ mese",
+    year: "una tantum per 12 mesi",
+    month: "una tantum per 1 mese",
     invalidDomain: "Inserisci un dominio valido prima di avviare l'analisi",
     reportRendered: "Report generato dalla risposta del backend",
     newCase: "Pronto per una nuova analisi dominio",
@@ -1810,7 +1810,9 @@ document.querySelectorAll(".nav-item").forEach((item) => {
   item.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach((button) => button.classList.remove("active"));
     item.classList.add("active");
-    const target = document.getElementById(item.dataset.target || "");
+    const emptyDossier = item.dataset.target === "cases" && !document.body.classList.contains("has-live-report");
+    const target = document.getElementById(emptyDossier ? "analyze" : item.dataset.target);
+    if (emptyDossier) byId("entityInput").focus({preventScroll:true});
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "start" });
     }

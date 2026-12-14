@@ -2354,6 +2354,12 @@ body:not(.has-live-report) :is(.confidence, .kpi-grid, .workspace) { display: no
 #guestAccessDialog button { margin: .3rem 0; }
 .print-frame { position: fixed; width: 1px; height: 1px; border: 0; left: -100px; }
 @media (max-width: 720px) {
-  .nav { overflow-x: auto; scrollbar-width: thin; }
+  .sidebar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .brand { align-self: flex-start; }
+  .nav { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px; overflow: visible; }
+  .nav-item { grid-column: span 2; justify-content: center; padding: 2px; min-width: 0;
+    height: auto; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+  .nav-item:nth-last-child(-n+2) { grid-column: span 3; }
+  .nav-item .icon { display: none; }
   button, .nav-item, .access-button { min-height: 44px; }
 }

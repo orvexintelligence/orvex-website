@@ -6,6 +6,8 @@ const crypto=require("node:crypto");
 const fixtures=require("./review-fixtures.cjs");
 const root=path.join(__dirname,"..");
 (async()=>{
+ const source=await fs.readFile(path.join(root,"osint-fusion","index.html"),"utf8");
+ assert.doesNotMatch(source,/127\.0\.0\.1|localhost|Risk score and AI memo/);
  const sha=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();
  const dirty=!!execFileSync("git",["status","--porcelain"],{cwd:root,encoding:"utf8"}).trim();
  const backend=process.env.FUSION_REVIEW_BACKEND||path.join(root,"..","fusion-api-enterprise","backend");
@@ -63,6 +65,27 @@ const root=path.join(__dirname,"..");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"viewport overflow: "+view);
   if(w<720)assert.ok(await page.locator(".nav-item").evaluateAll(items=>items.filter(x=>x.offsetHeight).every(x=>x.getBoundingClientRect().height>=44)),"Small mobile navigation target");
   await page.screenshot({path:path.join(dir,view+".png")});
+  if(w<720){
+    await page.evaluate(()=>window.scrollTo(0,0));
+    for(const lang of ["it","en"]){
+      await page.evaluate(lang=>applyLanguage(lang),lang);
+      const visible=await page.locator(".nav-item").evaluateAll(items=>items.filter(el=>{
+        const b=el.getBoundingClientRect();
+        return b.left>=0 && b.right<=innerWidth+1 && b.height>=44 && el.scrollWidth<=el.clientWidth+1 && document.getElementById(el.dataset.target);
+      }).length);
+      assert.equal(visible,5,"Navigation: "+view+" "+lang);
+      await page.locator(".sidebar").screenshot({path:path.join(dir,view+"-nav-"+lang+".png")});
+    }
+  }
+  for(const lang of ["it","en"]){
+    await page.evaluate(lang=>applyLanguage(lang),lang);
+    for(const term of ["annual","monthly"]){
+      await page.locator('[data-billing="'+term+'"]').click();
+      const suffix=await page.locator(".price-card em").allTextContents();
+      assert.deepEqual(suffix,Array(2).fill(lang==="it"?(term==="annual"?"una tantum per 12 mesi":"una tantum per 1 mese"):(term==="annual"?"once for 12 months":"once for 1 month")));
+      assert.match(await page.locator(".pricing-grid").innerText(),lang==="it"?/Briefing locale/:/Local briefing/);
+    }
+  }
   let baselineMeanRGB=null;
   if (["desktop","mobile"].includes(view)) {
     const {PNG}=require("pngjs");
@@ -116,6 +139,7 @@ const root=path.join(__dirname,"..");
     assert.equal(await frame.getAttribute("sandbox"),"allow-same-origin allow-modals");
     await frame.contentFrame().locator("body h1").first().waitFor({state:"attached"});
     const html=await frame.evaluate(f=>f.contentDocument.documentElement.outerHTML);
+    if(kind==="person")assert.match(html,lang==="it"?/Solo dati forniti/:/User-provided data only/);
     const name=[view,kind,lang].join("-"),printer=await browser.newPage({viewport:{width:w,height:h}});
     await printer.setContent(html);const bytes=await printer.pdf({preferCSSPageSize:true,printBackground:true,path:path.join(dir,name+".pdf")});await printer.close();
     const loading=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});const pdf=await loading.promise;let pages=pdf.numPages;
