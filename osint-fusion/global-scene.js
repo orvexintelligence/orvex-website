@@ -2,7 +2,7 @@ import * as THREE from "./vendor/three.module.js";
 
 const canvas = document.getElementById("orvexGlobal3d");
 
-if (canvas) {
+if (canvas && canvas.getContext("webgl2", {alpha:true,antialias:true})) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 180);
   camera.position.set(0, 7.5, 12);

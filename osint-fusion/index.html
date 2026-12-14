@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=137" />
+    <link rel="stylesheet" href="styles.css?v=138" />
   </head>
   <body>
     <canvas id="orvexGlobal3d" aria-hidden="true"></canvas>
@@ -229,11 +229,24 @@
                 <h2>Entity network</h2>
               </div>
               <div class="segmented">
-                <button class="selected">Map</button>
-                <button>Table</button>
+                <button id="intelMap" class="selected">Map</button>
+                <button id="intelTable">Table</button>
               </div>
             </div>
-            <div class="graph" id="graph" aria-label="Entity relationship graph"></div>
+            <div class="intel-tools">
+              <select id="intelFilter" aria-label="Filter"></select>
+              <button id="intelOut" title="Zoom out">−</button>
+              <button id="intelReset" title="Reset zoom">1:1</button>
+              <button id="intelIn" title="Zoom in">+</button>
+            </div>
+            <p id="intelLegend"></p>
+            <div class="graph" id="graph" aria-label="Entity relationship graph" tabindex="0"></div>
+            <div id="intelDetails" aria-live="polite"></div>
+            <p id="intelGeo"></p>
+          </section>
+          <section class="panel">
+            <div class="panel-header"><h2>Threat Intelligence Center</h2></div>
+            <div id="intelThreat"></div>
           </section>
 
           <section class="panel">
@@ -407,8 +420,10 @@
       </form>
     </dialog>
     <script src="guest-access.js?v=2"></script>
-    <script src="app.js?v=184"></script>
+    <script src="intelligence-core.js"></script>
+    <script src="intelligence-view.js"></script>
+    <script src="app.js?v=185"></script>
     <script type="module" src="global-scene.js?v=4"></script>
-    <script type="module" src="orbital-loader.js"></script>
+    <script type="module" src="orbital-loader.js?v=2"></script>
   </body>
 </html>

@@ -562,7 +562,7 @@ function render() {
 function renderRiskScore(score) {
   const orb = byId("riskOrb");
   byId("riskScore").textContent = score;
-  orb.style.setProperty("--risk", score);
+  orb.style.setProperty("--risk", Number(score) || 0);
   orb.classList.toggle("elevated", score >= 60 && score < 80);
   orb.classList.toggle("high", score >= 80);
 }
@@ -1077,6 +1077,7 @@ function applyLanguage(lang) {
   const selectedBilling = document.querySelector(".billing-toggle .selected")?.dataset.billing || "monthly";
   updateBilling(selectedBilling, false);
   if (byId("authModal")) setAuthMode(state.authMode);
+  if (state.lastAnalysis) intelView.render(state.lastAnalysis.osintData);
 }
 
 function setupLanguageSwitch() {
@@ -1800,6 +1801,7 @@ byId("newCase").addEventListener("click", () => {
   state.lastCaseId = null;
   state.lastReportId = null;
   state.lastAnalysis = null;
+  intelView.clear();
   sessionStorage.removeItem(LAST_ANALYSIS_KEY);
   document.body.classList.remove("has-live-report");
   updatePdfExportButtons(false);
@@ -2072,7 +2074,7 @@ function renderSimpleReport(inputDomain, data) {
     inputDomain,
     entityType,
     entityValue: displayEntity,
-    riskScore: score,
+    riskScore: data?.osint_data?.coverage?.complete ? score : null,
     summary,
     osintDomain,
     osintData: data?.osint_data || {},
@@ -2127,7 +2129,7 @@ function renderSimpleReport(inputDomain, data) {
       <p>${escapeHtml(summary)}</p>
     </div>
     <div class="memo-section memo-meta">
-      <p><strong>${memoLabels.score}:</strong> ${score}/100</p>
+      <p><strong>${memoLabels.score}:</strong> ${reportDraft.osintData.coverage?.complete ? score+"/100" : "n/a"}</p>
       <p><strong>${memoLabels.type}:</strong> ${escapeHtml(entityType)}</p>
       <p><strong>${memoLabels.value}:</strong> ${escapeHtml(displayEntity)}</p>
     </div>
@@ -2149,23 +2151,8 @@ function renderSimpleReport(inputDomain, data) {
     .map(([name, status]) => rowHtml(name, String(status).replaceAll("_", " "))).join("");
   byId("memo").insertAdjacentHTML("beforeend",limitationsHtml(reportDraft.osintData,currentLanguage));
 
-  byId("timeline").innerHTML = [
-    ["HTTP", "Backend response received", "POST /api/v1/analyze returned 200 OK and was parsed in the browser."],
-    ["OSINT", "Entity rendered", `entity_type: ${entityType}; entity_value: ${displayEntity}`],
-    ["FINDINGS", "Risk findings", customerFindings.length ? customerFindings.slice(0, 4).join("; ") : "No deterministic findings returned."]
-  ]
-    .map(
-      ([date, title, body]) => `
-        <article class="event">
-          <time>${escapeHtml(date)}</time>
-          <div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(body)}</p></div>
-        </article>
-      `
-    )
-    .join("");
-
   renderLiveKpis(entityType, score, osintModules, findings);
-  renderEntityGraph(entityType, displayEntity, osintDomain, osintModules);
+  intelView.render(reportDraft.osintData);
   renderLiveAudit(entityType, displayEntity, score, data?.report_id || null);
   renderOsintPanels(osintDomain, data?.osint_data || {});
 }
@@ -2174,7 +2161,7 @@ function renderLiveKpis(entityType, score, modules, findings) {
   const osint = state.lastAnalysis.osintData;
   const coverage = osint.coverage;
   const complete = coverage?.complete === true;
-  if (!coverage?.collected) byId("riskScore").textContent = "n/a";
+  if (!complete) renderRiskScore("n/a");
   const it = currentLanguage === "it";
   const label = complete ? riskLabel(score) : (it ? "Valutazione incompleta" : "Incomplete assessment");
   byId("confidenceValue").textContent = complete ? (it ? "Completa" : "Complete") : (it ? "Limitata" : "Limited");
@@ -2186,16 +2173,6 @@ function renderLiveKpis(entityType, score, modules, findings) {
   byId("sourceLabel").textContent = (osint.sources_cited || []).join(" · ");
   byId("riskScoreLabel").textContent = label;
   byId("riskPill").textContent = label;
-}
-
-function renderEntityGraph(entityType, entityValue, domain, modules) {
-  const coverage = state.lastAnalysis.osintData.coverage?.modules || {};
-  const positions = [[23,24],[77,24],[79,72],[22,74],[50,88]];
-  const nodes = [[entityValue, entityType, 50, 48, "core"]];
-  Object.entries(coverage).slice(0, positions.length).forEach(([name, status], index) => {
-    nodes.push([name.replaceAll("_", " "), status.replaceAll("_", " "), ...positions[index], status === "collected" ? "" : "warning"]);
-  });
-  renderGraph({nodes, edges: nodes.slice(1).map((_, i) => [0,i+1])});
 }
 
 function renderLiveAudit(entityType, entityValue, score, reportId) {
@@ -3062,7 +3039,7 @@ function buildReportHtml(report) {
       <section class="summary-grid">
         <div class="risk-box">
           <div class="risk-label">${escapeHtml(pdfText.riskScore)}</div>
-          <div class="risk-score">${osint.coverage?.collected ? Number(report.riskScore) || 0 : "n/a"}</div>
+          <div class="risk-score">${osint.coverage?.complete ? Number(report.riskScore) || 0 : "n/a"}</div>
           <div class="risk-label">${osint.coverage?.complete ? escapeHtml(localizeRiskLevel(riskLevel, pdfLang)) : (pdfLang === "it" ? "Valutazione incompleta" : "Incomplete assessment")}</div>
           <div class="risk-meter"><i></i></div>
         </div>
@@ -3094,6 +3071,7 @@ function buildReportHtml(report) {
         <p>${escapeHtml(pdfText.disclaimer)}</p>
       </section>
 
+      ${intelView.print(osint)}
       ${limitationsHtml(osint,pdfLang)}
       ${buildEvidenceSections(report, modules, pdfText)}
 

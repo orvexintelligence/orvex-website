@@ -2363,3 +2363,30 @@ body:not(.has-live-report) :is(.confidence, .kpi-grid, .workspace) { display: no
   .nav-item .icon { display: none; }
   button, .nav-item, .access-button { min-height: 44px; }
 }
+
+/* Evidence workspace */
+.graph-panel,.main-column,.workspace > * { min-width:0 }
+#graph { overflow:auto; cursor:grab; overscroll-behavior:contain }
+#graph::before,#graph::after { display:none }
+.intel-stage { position:relative; margin:auto; user-select:none }
+.intel-stage svg { width:100%;height:100%;stroke:#51aacb;stroke-width:1.6 }
+.intel-stage button { position:absolute; transform:translate(-50%,-50%) scale(var(--zoom)); width:152px;
+  padding:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#e4efff;
+  border:1px solid #335478; border-radius:6px; background:#0b1528; font:13px monospace }
+.intel-stage small { display:block; text-transform:uppercase; color:#5ee3ff; margin-bottom:5px }
+.intel-stage button[aria-pressed=true] { border-color:#4feaff; background:#103353 }
+.intel-tools { display:flex; flex-wrap:wrap; gap:5px }
+.intel-tools :is(button,select),#intelGeo button { background:#101f33;border:1px solid #285075;
+  color:#bfeaff; min-width:44px; min-height:44px; padding:6px;border-radius:4px;max-width:100% }
+.intel-tools select { flex:1 }
+#graph table { border-collapse:collapse; font:13px monospace; color:#cbe1fa;cursor:text }
+#graph :is(th,td) { text-align:left;padding:10px; border-bottom:1px solid #293953;min-width:100px;overflow-wrap:anywhere }
+#intelLegend,#intelDetails,#intelGeo,#intelThreat,.event time { font:13px/1.6 monospace; color:#9fbad7; overflow-wrap:anywhere }
+#intelDetails { margin-top:14px;max-height:160px;overflow:auto }
+#intelDetails strong,.intel-item strong { color:#57dfea }
+.intel-groups { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:14px }
+.intel-item { padding-top:10px;border-top:1px solid #273951 }
+.intel-item p { margin:4px 0 }
+.event div {min-width:0; overflow-wrap:anywhere}
+.orbital-stage.no-webgl canvas { display:none }
+.orbital-stage.no-webgl::after { content:"3D unavailable";position:absolute;bottom:15px;right:18px;color:#95b9de }

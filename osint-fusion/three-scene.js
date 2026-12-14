@@ -179,22 +179,7 @@ if (canvas) {
   );
   globe.add(globeSurface);
 
-  const earthTextureUrl = new URL("./vendor/earth_atmos_2048.jpg", import.meta.url).href;
-  new THREE.TextureLoader().load(
-    earthTextureUrl,
-    (texture) => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
-      globeSurfaceMaterial.map = texture;
-      globeSurfaceMaterial.needsUpdate = true;
-      canvas.dataset.earthTexture = "loaded";
-    },
-    undefined,
-    () => {
-      canvas.dataset.earthTexture = "fallback";
-    }
-  );
-
+  // Keep the procedural surface until separate imagery rights are confirmed.
   const atmosphere = new THREE.Mesh(
     new THREE.SphereGeometry(1.39, 48, 32),
     new THREE.ShaderMaterial({
@@ -259,19 +244,6 @@ if (canvas) {
     globe.add(meridian);
   }
 
-  const cityMaterial = new THREE.PointsMaterial({
-    color: palette.amber,
-    size: 0.075,
-    transparent: true,
-    opacity: 0.94,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
-  const cityCoords = [
-    [40.7, -74], [51.5, -0.1], [48.8, 2.3], [41.9, 12.5],
-    [35.7, 139.7], [1.3, 103.8], [25.2, 55.3], [-23.5, -46.6],
-    [37.8, -122.4], [52.5, 13.4], [19.4, -99.1], [-33.9, 151.2]
-  ];
   const toSphere = ([lat, lon], radius = 1.39) => {
     const phi = THREE.MathUtils.degToRad(90 - lat);
     const theta = THREE.MathUtils.degToRad(lon + 180);
@@ -281,20 +253,6 @@ if (canvas) {
       radius * Math.sin(phi) * Math.sin(theta)
     );
   };
-  const cityGeometry = new THREE.BufferGeometry().setFromPoints(cityCoords.map((coord) => toSphere(coord)));
-  globe.add(new THREE.Points(cityGeometry, cityMaterial));
-  globe.add(new THREE.Points(
-    cityGeometry,
-    new THREE.PointsMaterial({
-      color: palette.amber,
-      size: 0.17,
-      transparent: true,
-      opacity: 0.18,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  ));
-
   const continentMaterial = new THREE.LineBasicMaterial({
     color: palette.cyan,
     transparent: true,
@@ -320,60 +278,38 @@ if (canvas) {
   });
   globe.add(continentGroup);
 
-  const routeGroup = new THREE.Group();
-  const routeMaterials = [];
-  const routePackets = [];
-  const routePairs = [[0, 1], [1, 4], [1, 6], [8, 4], [7, 1], [11, 5]];
-  routePairs.forEach(([fromIndex, toIndex], index) => {
-    const start = toSphere(cityCoords[fromIndex], 1.4);
-    const end = toSphere(cityCoords[toIndex], 1.4);
-    const midpoint = start.clone().add(end).multiplyScalar(0.5).normalize().multiplyScalar(1.78);
-    const curve = new THREE.QuadraticBezierCurve3(start, midpoint, end);
-    const material = new THREE.LineBasicMaterial({
-      color: index % 3 === 0 ? palette.amber : palette.cyan,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    routeMaterials.push(material);
-    routeGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(36)), material));
-    const packet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.025, 10, 8),
-      new THREE.MeshBasicMaterial({
-        color: index % 3 === 0 ? palette.amber : palette.cyan,
-        transparent: true,
-        opacity: 0.95,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      })
-    );
-    packet.userData.curve = curve;
-    packet.userData.offset = index / routePairs.length;
-    routeGroup.add(packet);
-    routePackets.push(packet);
+  const infrastructure = new THREE.Group();
+  globe.add(infrastructure);
+  const markerShape = new THREE.SphereGeometry(.055,12,8);
+  const markerInk = new THREE.MeshBasicMaterial({color:palette.amber});
+  function refreshMarkers(){
+    infrastructure.clear();
+    canvas.title="";
+    for(const record of canvas.fusionMarkers?.records || []){
+      const pin = new THREE.Mesh(markerShape,markerInk);
+      pin.position.copy(toSphere([record.lat,record.lon],1.42));
+      pin.userData.record=record;
+      infrastructure.add(pin);
+    }
+    schedule();
+  }
+  const ray = new THREE.Raycaster();
+  function pick(e){
+    if(!infrastructure.children.length)return;
+    const rect=canvas.getBoundingClientRect();
+    ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
+    return ray.intersectObjects([globeSurface,...infrastructure.children],false)[0]?.object.userData.record;
+  }
+  canvas.addEventListener("pointermove",e=>{
+    const point=pick(e);
+    canvas.title=point ? point.label+" · "+point.source+" · "+point.date : "";
+    canvas.style.cursor=point?"pointer":"";
   });
-  globe.add(routeGroup);
-
-  const beaconGroup = new THREE.Group();
-  const beaconCoords = [[51.5, -0.1], [35.7, 139.7], [37.8, -122.4], [1.3, 103.8]];
-  beaconCoords.forEach((coord, index) => {
-    const anchor = toSphere(coord, 1.425);
-    const ringMaterial = new THREE.MeshBasicMaterial({
-      color: index === 1 ? palette.amber : palette.cyan,
-      transparent: true,
-      opacity: 0.62,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.035, 0.068, 24), ringMaterial);
-    ring.position.copy(anchor);
-    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), anchor.clone().normalize());
-    ring.userData.offset = index * 0.23;
-    beaconGroup.add(ring);
+  canvas.addEventListener("click",e=>{
+    const point=pick(e);
+    if(point)canvas.fusionMarkers.focus(point);
   });
-  globe.add(beaconGroup);
+  canvas.addEventListener("fusion-markers",refreshMarkers);
 
   const scanRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.47, 0.009, 8, 180),
@@ -664,19 +600,6 @@ if (canvas) {
     atmosphere.scale.setScalar(1 + Math.sin(time * 0.7) * 0.006);
     scanRing.rotation.z = time * (analysisActive ? 0.46 : 0.16);
     scanRing.material.opacity = analysisActive ? 0.78 : 0.48 + Math.sin(time * 1.4) * 0.08;
-    routeMaterials.forEach((material, index) => {
-      material.opacity = (analysisActive ? 0.64 : 0.34) + Math.sin(time * 1.3 + index) * 0.12;
-    });
-    routePackets.forEach((packet, index) => {
-      const phase = (time * (analysisActive ? 0.28 : 0.14) + packet.userData.offset) % 1;
-      packet.position.copy(packet.userData.curve.getPointAt(phase));
-      packet.scale.setScalar(1 + Math.sin(time * 4 + index) * 0.28);
-    });
-    beaconGroup.children.forEach((beacon, index) => {
-      const phase = (time * 0.55 + beacon.userData.offset) % 1;
-      beacon.scale.setScalar(0.72 + phase * 2.4);
-      beacon.material.opacity = Math.max(0.08, (analysisActive ? 0.9 : 0.62) * (1 - phase));
-    });
     satelliteOrbits.forEach((orbit, index) => {
       const orbitSpeed = analysisActive ? orbit.speed * 1.8 : orbit.speed;
       orbit.motion.rotation.z = orbit.phase + time * orbitSpeed;
@@ -686,8 +609,6 @@ if (canvas) {
       orbit.beacon.scale.setScalar(0.75 + pulse * 1.5);
       orbit.beacon.material.opacity = 0.45 + pulse * 0.5;
     });
-    cityMaterial.color.copy(analysisActive ? palette.amber : palette.cyan);
-    cityMaterial.opacity = analysisActive ? 1 : 0.82;
     commandHolo.rotation.y = time * 0.08 * speed;
     commandHolo.rotation.x = Math.sin(time * 0.18) * 0.035;
     shield.rotation.y = time * 0.22 * speed;
@@ -731,5 +652,5 @@ if (canvas) {
   }
 
   window.addEventListener("pagehide", e => { if (!e.persisted) renderer.dispose(); });
-  animate();
+  refreshMarkers();
 }

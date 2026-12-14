@@ -139,12 +139,35 @@ const root=path.join(__dirname,"..");
      const mutated=fuzz(report);inspect(mutated);mutated.entityType=kind;inspect(mutated);
      document.getElementById("fusionPrintFrame")?.remove();
     },{data,kind,lang});
+    if(kind==="domain"){
+      await page.locator("#intelIn").click();
+      await page.locator("#intelFilter").selectOption("ip");
+      assert.match(await page.locator("#intelDetails").innerText(),/192\.0\.2\.1/);
+      await page.locator("#intelTable").click();
+      assert.equal(await page.locator("#graph tbody tr").count(),1);
+      await page.locator("#intelMap").click();
+      await page.locator("#intelFilter").selectOption("");
+      await page.locator("#intelReset").click();
+      await page.locator("#graph button").nth(1).click();
+      await page.locator(".graph-panel").screenshot({path:path.join(dir,view+"-graph-"+lang+".png")});
+      await page.evaluate(data=>{
+        data.coverage.modules.infrastructure_geo="collected";
+        data.modules.infrastructure_geo={ok:true,records:[{verified:true,ip:"192.0.2.1",lat:10,lon:20,source:"fixture",observed_at:data.collected_at}]};
+        intelView.render(data);
+      },data.osint_data);
+      await page.locator("#intelGeo button").click();
+      assert.match(await page.locator("#intelDetails").innerText(),/192\.0\.2\.1/);
+      await page.evaluate(()=>intelView.render(state.lastAnalysis.osintData));
+      assert.equal(await page.locator("#intelGeo button").count(),0);
+    }
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Report overflow "+kind+" "+view);
     if(kind==="person")assert.match(await page.locator("#memo").innerText(),lang==="it"?/Solo dati forniti/:/User-provided data only/);
     await page.locator("#exportReportSearch:visible, #exportReportInline:visible, #exportReport:visible").first().click();
     const frame=page.locator("#fusionPrintFrame");
     assert.equal(await frame.getAttribute("sandbox"),"allow-same-origin allow-modals");
     await frame.contentFrame().locator("body h1").first().waitFor({state:"attached"});
     const html=await frame.evaluate(f=>f.contentDocument.documentElement.outerHTML);
+    assert.match(html,/Orvex Analyst/);
     if(kind==="person")assert.match(html,lang==="it"?/Solo dati forniti/:/User-provided data only/);
     const name=[view,kind,lang].join("-"),printer=await browser.newPage({viewport:{width:w,height:h}});
     await printer.setContent(html);const bytes=await printer.pdf({preferCSSPageSize:true,printBackground:true,path:path.join(dir,name+".pdf")});await printer.close();
@@ -157,6 +180,15 @@ const root=path.join(__dirname,"..");
    }
    await page.evaluate(()=>exportProfessionalPdf());
    assert.equal(await page.locator("#fusionPrintFrame").getAttribute("sandbox"),"allow-same-origin allow-modals");
+  }
+  if(view==="compact"){
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
+    await page.reload();
+    await page.waitForSelector(".orbital-stage.no-webgl");
+    assert.ok(await page.locator("#runSearch").isVisible());
+    // Three logs its unavailable context before the local loader selects the fallback.
+    for(let i=errors.length-1;i>=0;i--)if(/Error creating WebGL context/.test(errors[i]))errors.splice(i,1);
   }
   assert.deepEqual(errors,[],view+": "+JSON.stringify(errors));assert.deepEqual(violations,[]);await page.close();
  }
