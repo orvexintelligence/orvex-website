@@ -413,17 +413,19 @@
         <label id="saveControls"><input type="checkbox" id="codeSaved"><span id="savedLabel"></span></label>
         <label><input type="checkbox" id="rememberAccess"><span id="rememberLabel"></span></label>
         <button type="button" id="portalAccess"></button>
+        <button id="lostAccess" type="button" class="ghost-button" hidden></button>
+        <p id="supportFingerprint" style="overflow-wrap:anywhere;user-select:all" hidden></p>
         <p id="accessError" role="status"></p>
         <button type="button" class="primary-button" id="confirmAccess"></button>
         <a id="secureCheckout" hidden target="_blank" rel="noopener noreferrer"></a>
         <button class="ghost-button" value="cancel">Close</button>
       </form>
     </dialog>
-    <script src="guest-access.js?v=2"></script>
+    <script src="guest-access.js?v=3"></script>
     <script src="intelligence-core.js"></script>
     <script src="intelligence-view.js"></script>
     <script src="app.js?v=185"></script>
-    <script type="module" src="global-scene.js?v=4"></script>
+    <script type="module" src="global-scene.js?v=5"></script>
     <script type="module" src="orbital-loader.js?v=2"></script>
   </body>
 </html>

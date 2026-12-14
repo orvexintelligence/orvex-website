@@ -124,6 +124,14 @@ const root=path.join(__dirname,"..");
    await page.waitForFunction(()=>document.querySelector("#guestPlanUsage").textContent.includes("99")&&!document.querySelector("#guestPlanUsage").textContent.includes("499"));
    assert.ok(await page.locator("#guestManage").isHidden());
    assert.equal(await page.evaluate(()=>localStorage.getItem("fusion.packages")), "[]");
+   await page.evaluate(()=>fusionAccessDialog());
+   await page.locator("#lostAccess").click();
+   await page.locator("#supportFingerprint").waitFor();
+   const generated=await page.locator("#accessCode").inputValue();
+   assert.match(generated,/^[0-9a-f]{64}$/);
+   assert.equal(await page.locator("#supportFingerprint").textContent(),"FP1:"+crypto.createHash("sha256").update(generated).digest("hex"));
+   await page.keyboard.press("Escape");
+   await page.waitForFunction(()=>!document.getElementById("accessCode").value);
    await page.locator("#entityInput").fill("example.invalid");await page.locator("#lawfulUseConsent").check();await page.locator("#runSearch").click();
    await page.waitForSelector("body.has-live-report");await page.reload();await page.waitForSelector("body.has-live-report");
    await page.locator("#newCase").click();assert.equal(await page.evaluate(()=>sessionStorage.getItem("ORVEX_LAST_ANALYSIS_REPORT")),null);
@@ -183,12 +191,11 @@ const root=path.join(__dirname,"..");
   }
   if(view==="compact"){
     await page.emulateMedia({reducedMotion:"reduce"});
-    await page.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
+    await page.addInitScript(()=>{Object.defineProperty(window,"WebGL2RenderingContext",{value:undefined});});
     await page.reload();
+    await page.locator(".orbital-stage").scrollIntoViewIfNeeded();
     await page.waitForSelector(".orbital-stage.no-webgl");
     assert.ok(await page.locator("#runSearch").isVisible());
-    // Three logs its unavailable context before the local loader selects the fallback.
-    for(let i=errors.length-1;i>=0;i--)if(/Error creating WebGL context/.test(errors[i]))errors.splice(i,1);
   }
   assert.deepEqual(errors,[],view+": "+JSON.stringify(errors));assert.deepEqual(violations,[]);await page.close();
  }

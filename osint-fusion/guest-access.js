@@ -107,6 +107,23 @@ function fusionAccessDialog(plan=null) {
   el("copyAccess").textContent=tx("Copia","Copy"); el("downloadAccess").textContent=tx("Scarica .txt","Download .txt");
   el("portalAccess").textContent=tx("Gestisci o disdici abbonamento","Manage or cancel subscription");
   el("saveControls").hidden=!plan; el("portalAccess").hidden=true;
+  const lost=el("lostAccess"), fingerprint=el("supportFingerprint");
+  lost.hidden=Boolean(plan) || !crypto.subtle;
+  lost.textContent=tx("Codice smarrito","Lost code");
+  fingerprint.hidden=true;
+  lost.onclick=async()=>{
+    lost.hidden=true;
+    const secret=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));
+    if(!dialog.open || lost.onclick!==handler)return;
+    code.value=secret;code.readOnly=true;
+    fingerprint.textContent="FP1:"+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+    fingerprint.hidden=false;submit.hidden=true;error.textContent="";
+    el("accessHint").textContent=tx(
+      "Salva il nuovo codice privato. Non inviarlo. Comunica solo l’impronta FP1 e il riferimento alla ricevuta a contact@orvexintelligence.com dalla casella originale. Conferma solo se l’impronta coincide. Codice inattivo fino alla verifica.",
+      "Save the new private code. Never send it. Send only the FP1 fingerprint and receipt reference to contact@orvexintelligence.com from your original mailbox. Confirm only a matching fingerprint. Inactive until verified.");
+  };
+  const handler=lost.onclick;
   const checkoutLink=el("secureCheckout"); checkoutLink.hidden=true; checkoutLink.removeAttribute("href");
   checkoutLink.textContent=tx("Apri pagamento sicuro","Open secure checkout");
   saved.checked=false; remember.checked=false; error.textContent="";
@@ -141,7 +158,7 @@ function fusionAccessDialog(plan=null) {
     finally {submit.disabled=false;}
   };
   submit.hidden=false;
-  dialog.addEventListener("close",()=>{code.value="";submit.onclick=null;checkoutLink.removeAttribute("href");},{once:true});dialog.showModal();
+  dialog.addEventListener("close",()=>{code.value="";fingerprint.textContent="";lost.onclick=null;submit.onclick=null;checkoutLink.removeAttribute("href");},{once:true});dialog.showModal();
 }
 document.getElementById("restorePurchase").addEventListener("click",()=>fusionAccessDialog());
 document.getElementById("guestManage").addEventListener("click",()=>fusionGuestPortal());

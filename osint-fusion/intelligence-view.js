@@ -57,7 +57,7 @@ const intelView = (() => {
     filters.replaceChildren(new Option(t("Tutti i tipi","All types"),""));
     for(const k of kinds) filters.add(new Option(word(k),k));
     byId("intelLegend").textContent=t("Linea continua: osservato · tratteggio: dichiarato","Solid: observed · dashed: declared");
-    let scale=1, table=false, selected=c.nodes[0]?.id;
+    let scale=null, table=false, selected=c.nodes[0]?.id;
     const select=id=>{
       selected=id;
       graph.querySelectorAll("[data-node]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.node===id));
@@ -101,6 +101,8 @@ const intelView = (() => {
         const columns=buckets.filter(b=>b.length);
         const w=Math.max(1,columns.length)*192, h=Math.max(292,...columns.map(b=>b.length*80));
         columns.forEach((b,i)=>b.forEach((n,j)=>coords.set(n.id,[96+i*192,h*(j+.5)/b.length])));
+        const fit=Math.max(.7,Math.min(1,(graph.clientWidth-4)/w));
+        scale=scale??fit;
         const size=()=>{stage.style.width=w*scale+"px";stage.style.height=h*scale+"px";stage.style.setProperty("--zoom",scale);};
         size();
         const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
@@ -120,7 +122,7 @@ const intelView = (() => {
           b.append(caption,n.label);b.onclick=()=>select(n.id);stage.append(b);
         }
         graph.append(stage);
-        const zoom=d=>{scale=d?Math.min(2,Math.max(.7,scale+d)):1;size();center();};
+        const zoom=d=>{scale=d?Math.min(2,Math.max(.7,scale+d)):fit;size();center();};
         const center=()=>{graph.scrollLeft=0;graph.scrollTop=(stage.offsetHeight-graph.clientHeight)/2;};
         byId("intelIn").onclick=()=>zoom(.15);byId("intelOut").onclick=()=>zoom(-.15);byId("intelReset").onclick=()=>zoom(0);
         center();
@@ -136,7 +138,7 @@ const intelView = (() => {
     };
     byId("intelTable").onclick=()=>{table=true;draw();};
     byId("intelMap").onclick=()=>{table=false;draw();};
-    filters.onchange=()=>{selected=c.nodes.find(n=>n.kind===filters.value)?.id;draw();};
+    filters.onchange=()=>{scale=null;selected=c.nodes.find(n=>n.kind===filters.value)?.id;draw();};
     draw();
     const geo=byId("intelGeo");
     geo.replaceChildren(c.geo.length?t("IP · area indicativa, non posizione fisica","IP · approximate region, not physical location"):
