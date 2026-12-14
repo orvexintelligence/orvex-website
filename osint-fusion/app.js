@@ -279,129 +279,7 @@ function t(key) {
   return I18N[currentLanguage]?.[key] || I18N.en[key] || key;
 }
 
-const cases = [
-  {
-    name: "orvexintelligence.com",
-    type: "Domain",
-    confidence: 82,
-    risk: 42,
-    linked: 31,
-    riskLabel: "Moderate risk",
-    summary:
-      "Public-facing intelligence domain selected for live OSINT due-diligence analysis through the Orvex FastAPI backend.",
-    tags: ["Domain intelligence", "Live backend", "Due diligence", "Public OSINT"],
-    nodes: [
-      ["orvexintelligence.com", "Domain", 50, 48, "core"],
-      ["DNS records", "Source", 28, 28, ""],
-      ["Certificate logs", "Source", 72, 26, ""],
-      ["Brand surface", "Signal", 24, 68, ""],
-      ["Risk briefing", "AI report", 68, 68, "warning"],
-      ["Audit trail", "Compliance", 51, 82, ""]
-    ],
-    edges: [
-      [0, 1],
-      [0, 2],
-      [0, 3],
-      [0, 4],
-      [3, 5],
-      [4, 2]
-    ],
-    indicators: [
-      ["Domain posture", 48, ""],
-      ["Public footprint", 54, ""],
-      ["Source readiness", 76, "high"],
-      ["Report confidence", 82, ""]
-    ],
-    timeline: [
-      ["LIVE", "Backend endpoint armed", "Run Analysis will call POST /api/v1/analyze and persist audit/report records in Supabase."],
-      ["QUEUE", "OpenAI briefing", "The backend requests a JSON risk briefing and returns risk_score plus summary."],
-      ["LOG", "Compliance event", "The request IP is captured from X-Forwarded-For and stored in audit_logs."]
-    ],
-    memo:
-      "Awaiting live analysis. Enter a domain and run the backend pipeline to generate an intelligence memo, update risk score, save the report, and create an audit trail."
-  },
-  {
-    name: "arclight-systems.io",
-    type: "Domain",
-    confidence: 76,
-    risk: 61,
-    linked: 27,
-    riskLabel: "Moderate risk",
-    summary:
-      "Technology domain with fast-changing infrastructure, overlapping DNS patterns, and possible impersonation risk against defense-adjacent suppliers.",
-    tags: ["DNS", "Brand impersonation", "Infrastructure", "Supplier risk"],
-    nodes: [
-      ["arclight-systems.io", "Domain", 48, 50, "core"],
-      ["198.51.100.42", "Host", 24, 32, ""],
-      ["mail-arclight.com", "Domain", 70, 30, "warning"],
-      ["ArcLight Systems LLC", "Company", 26, 70, ""],
-      ["TLS cert cluster", "Certificate", 70, 70, ""]
-    ],
-    edges: [
-      [0, 1],
-      [0, 2],
-      [0, 3],
-      [2, 4],
-      [1, 4]
-    ],
-    indicators: [
-      ["Infrastructure volatility", 78, "high"],
-      ["Brand similarity", 69, "high"],
-      ["Mail security posture", 48, ""],
-      ["Source reliability", 76, ""]
-    ],
-    timeline: [
-      ["2026-06-01", "MX records changed", "Mail routing moved to a provider commonly seen in short-lived campaigns."],
-      ["2026-05-25", "Certificate issued", "Certificate transparency logs show a related domain with similar naming."],
-      ["2026-05-20", "Supplier mention", "Public procurement pages reference a similarly named legitimate supplier."]
-    ],
-    memo:
-      "The domain should be treated as a monitoring priority. Signals do not confirm malicious activity, but infrastructure behavior and naming overlap justify brand-protection review and supplier outreach."
-  },
-  {
-    name: "helios-meridian.example",
-    type: "Domain",
-    confidence: 82,
-    risk: 74,
-    linked: 43,
-    riskLabel: "Elevated risk",
-    summary:
-      "Demo domain representing a cross-border holding company with opaque beneficial ownership and procurement-linked infrastructure.",
-    tags: ["Beneficial ownership", "Supply chain", "Sanctions proximity", "Domain cluster"],
-    nodes: [
-      ["helios-meridian.example", "Domain", 50, 48, "core"],
-      ["Vatrax Logistics", "Vendor", 28, 28, "warning"],
-      ["meridian-procure.net", "Domain", 72, 26, ""],
-      ["Northline Trust", "Beneficial owner", 24, 68, ""],
-      ["Wallet 0x8A...19F", "Crypto", 68, 68, "warning"],
-      ["Port registry file", "Public record", 51, 82, ""]
-    ],
-    edges: [
-      [0, 1],
-      [0, 2],
-      [0, 3],
-      [0, 4],
-      [3, 5],
-      [4, 2]
-    ],
-    indicators: [
-      ["Ownership opacity", 86, "critical"],
-      ["Sanctions proximity", 71, "high"],
-      ["Procurement anomaly", 64, "high"],
-      ["Source reliability", 82, ""]
-    ],
-    timeline: [
-      ["2026-05-29", "Domain cluster appeared", "Three procurement-themed domains registered through the same privacy-protected registrar within 22 minutes."],
-      ["2026-05-18", "Beneficial owner mismatch", "Corporate registry filings list a trust structure that conflicts with vendor onboarding documents."],
-      ["2026-04-30", "Wallet exposure identified", "A linked wallet received funds from an address marked by commercial risk feeds as mixer-adjacent."]
-    ],
-    memo:
-      "Assessment indicates elevated counterparty risk. The strongest signals are ownership opacity, domain behavior consistent with front-office setup, and indirect exposure to high-risk financial rails."
-  }
-];
-
 const state = {
-  case: cases[0],
   analyzing: false,
   lastReportId: null,
   lastCaseId: null,
@@ -478,12 +356,6 @@ function riskLabel(score) {
   return "Low risk";
 }
 
-function riskTone(score) {
-  if (score >= 80) return "high";
-  if (score >= 60) return "elevated";
-  return "";
-}
-
 function normalizeDomain(value) {
   return value.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0].split("?")[0];
 }
@@ -540,100 +412,12 @@ function entityValidationMessage(entityType) {
     : t("invalidDomain");
 }
 
-function render() {
-  const c = state.case;
-  byId("entityType").value = (c.type || "domain").toLowerCase();
-  byId("confidenceValue").textContent = `${c.confidence}%`;
-  document.querySelector(".meter i").style.width = `${c.confidence}%`;
-  byId("linkedCount").textContent = c.linked;
-  renderRiskScore(c.risk);
-  byId("dossierName").textContent = c.name;
-  byId("riskPill").textContent = c.riskLabel;
-  byId("dossierSummary").textContent = c.summary;
-  byId("tags").innerHTML = c.tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
-  renderGraph(c);
-  renderIndicators(c);
-  renderTimeline(c);
-  renderMemo(c);
-  renderAudit(c);
-  byId("apiTarget").textContent = API_BASE_URL.replace(/^https?:\/\//, "");
-}
-
 function renderRiskScore(score) {
   const orb = byId("riskOrb");
   byId("riskScore").textContent = score;
   orb.style.setProperty("--risk", Number(score) || 0);
   orb.classList.toggle("elevated", score >= 60 && score < 80);
   orb.classList.toggle("high", score >= 80);
-}
-
-function renderGraph(c) {
-  const graph = byId("graph");
-  graph.innerHTML = "";
-  c.edges.forEach(([a, b]) => {
-    const from = c.nodes[a];
-    const to = c.nodes[b];
-    const dx = to[2] - from[2];
-    const dy = to[3] - from[3];
-    const edge = document.createElement("div");
-    edge.className = "edge";
-    edge.style.left = `${from[2]}%`;
-    edge.style.top = `${from[3]}%`;
-    edge.style.width = `${Math.sqrt(dx * dx + dy * dy)}%`;
-    edge.style.transform = `rotate(${Math.atan2(dy, dx) * (180 / Math.PI)}deg)`;
-    graph.appendChild(edge);
-  });
-  c.nodes.forEach(([name, type, x, y, tone]) => {
-    const node = document.createElement("div");
-    node.className = `node ${tone}`;
-    node.style.left = `${x}%`;
-    node.style.top = `${y}%`;
-    node.innerHTML = `<strong>${escapeHtml(name)}</strong><span>${escapeHtml(type)}</span>`;
-    graph.appendChild(node);
-  });
-}
-
-function renderIndicators(c) {
-  byId("indicators").innerHTML = c.indicators
-    .map(
-      ([label, value, tone]) => `
-        <div class="indicator">
-          <div class="indicator-row"><span>${escapeHtml(label)}</span><span>${value}/100</span></div>
-          <div class="bar ${tone}"><i style="width:${value}%"></i></div>
-        </div>
-      `
-    )
-    .join("");
-}
-
-function renderTimeline(c) {
-  byId("timeline").innerHTML = c.timeline
-    .map(
-      ([date, title, body]) => `
-        <article class="event">
-          <time>${escapeHtml(date)}</time>
-          <div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(body)}</p></div>
-        </article>
-      `
-    )
-    .join("");
-}
-
-function renderMemo(c) {
-  byId("memo").innerHTML = `
-    <p><strong>SUBJECT:</strong> ${escapeHtml(c.name)}</p>
-    <p><strong>CONFIDENCE:</strong> ${c.confidence}% based on cited public records, commercial risk signals, and analyst review.</p>
-    <p><strong>BRIEFING:</strong> ${escapeHtml(c.memo)}</p>
-  `;
-}
-
-function renderAudit(c) {
-  const auditItems = [
-    ["Source capture", "Public records and risk-feed references indexed"],
-    ["Model review", `${c.riskLabel} assigned with analyst override available`],
-    ["Report draft", state.lastReportId ? `Report ${state.lastReportId} saved to Supabase` : "Briefing memo generated with source citations pending"]
-  ];
-  byId("audit").innerHTML = auditItems.map(([title, body]) => `<li><strong>${escapeHtml(title)}</strong>${escapeHtml(body)}</li>`).join("");
 }
 
 function setAnalysisState(active) {
@@ -777,68 +561,6 @@ function revealResults() {
   });
 }
 
-async function runBackendAnalysis() {
-  if (state.analyzing) return;
-  const domain = normalizeDomain(byId("entityInput").value);
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
-    showToast("Enter a valid domain before running analysis", "error");
-    if (DEBUG_ENABLED) {
-      byId("apiStatus").classList.add("error");
-      byId("apiTarget").textContent = "invalid domain";
-    }
-    return;
-  }
-
-  setAnalysisState(true);
-  const loadingWatchdog = window.setTimeout(() => {
-    if (state.analyzing) {
-      console.warn("Orvex analysis watchdog reset loading state");
-      forceResetLoading();
-      showToast("Analysis timeout: loading state reset", "error");
-    }
-  }, 90000);
-  showToast("Orvex analysis pipeline started");
-  if (DEBUG_ENABLED) {
-    byId("apiStatus").classList.remove("error");
-    byId("apiTarget").textContent = "operational";
-  }
-
-  try {
-    const response = await fetch(ANALYZE_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(
-        state.lastCaseId
-          ? { entity_value: domain, case_id: state.lastCaseId }
-          : { entity_value: domain }
-      )
-    });
-
-    const data = await parseBackendJson(response);
-    if (DEBUG_ENABLED) console.log("Analyze response", data);
-
-    if (!response.ok) {
-      throw new Error(readBackendError(data, response.status));
-    }
-
-    const normalized = normalizeBackendPayload(domain, data);
-    applyBackendReport(domain, normalized);
-    showToast("Live intelligence report generated");
-  } catch (error) {
-    console.error("Orvex analysis failed:", error);
-    showToast(`Analysis failed: ${error.message}`, "error");
-    if (DEBUG_ENABLED) {
-      byId("apiStatus").classList.add("error");
-      byId("apiTarget").textContent = error.name === "SyntaxError" ? "invalid JSON response" : "request rejected";
-    }
-  } finally {
-    window.clearTimeout(loadingWatchdog);
-    forceResetLoading();
-  }
-}
-
 async function parseBackendJson(response) {
   const rawText = await response.text();
   if (!rawText.trim()) {
@@ -867,88 +589,6 @@ function readBackendError(payload, status) {
   return `Backend returned ${status}`;
 }
 
-function normalizeBackendPayload(domain, payload) {
-  const source = payload && typeof payload === "object" ? payload : {};
-  const osintData = source.osint_data || source.osint || source.content_json?.osint || {};
-  const riskFromOsint = osintData?.risk?.risk_score;
-  const rawScore = source.risk_score ?? source.riskScore ?? source.score ?? riskFromOsint ?? 0;
-  const riskScore = Number.isFinite(Number(rawScore)) ? Math.max(0, Math.min(100, Math.round(Number(rawScore)))) : 0;
-  const summary =
-    source.summary ||
-    source.ai_summary ||
-    source.aiSummary ||
-    source.content_json?.summary ||
-    "Backend completed the analysis but did not return a briefing summary.";
-
-  return {
-    entity_value: source.entity_value || source.domain || osintData.domain || domain,
-    case_id: source.case_id || source.caseId || null,
-    report_id: source.report_id || source.reportId || null,
-    risk_score: riskScore,
-    summary,
-    osint_data: osintData,
-    sources_cited: source.sources_cited || source.sourcesCited || osintData.sources_cited || [],
-    indicators: source.indicators || osintData.risk?.findings || []
-  };
-}
-
-function applyBackendReport(domain, payload) {
-  const score = Number.isFinite(Number(payload.risk_score)) ? Number(payload.risk_score) : 0;
-  const osintData = payload.osint_data || {};
-  const modules = osintData.modules || {};
-  const findings = Array.isArray(payload.indicators) ? payload.indicators : [];
-  const dnsOk = modules.dns?.ok ? 92 : 35;
-  const httpOk = modules.http?.ok ? 88 : 30;
-  const rdapOk = modules.rdap?.ok ? 84 : 35;
-  state.lastReportId = payload.report_id || null;
-  state.lastCaseId = payload.case_id || state.lastCaseId;
-  state.case = {
-    ...state.case,
-    name: payload.entity_value || domain,
-    type: "Domain",
-    risk: score,
-    confidence: Math.max(58, Math.min(94, 100 - Math.abs(score - 55))),
-    riskLabel: riskLabel(score),
-    summary: payload.summary || "Backend completed the analysis without a summary field.",
-    tags: ["Live analysis", "OpenAI briefing", "Supabase audit", "Domain due diligence"],
-    indicators: [
-      ["Domain risk score", score, riskTone(score)],
-      ["DNS collection", dnsOk, dnsOk < 50 ? "high" : ""],
-      ["HTTP/S posture", httpOk, httpOk < 50 ? "high" : ""],
-      ["RDAP coverage", rdapOk, rdapOk < 50 ? "high" : ""],
-      ["Report persistence", payload.report_id ? 88 : 45, payload.report_id ? "" : "high"],
-    ],
-    timeline: [
-      [new Date().toISOString().slice(0, 10), "Live analysis completed", "FastAPI returned a risk score and briefing summary for the submitted domain."],
-      ["SUPABASE", "Report persisted", payload.report_id ? `Report ID ${payload.report_id} saved in intelligence_reports.` : "Report persistence did not return an ID."],
-      ["OSINT", "Sources collected", `Sources: ${(payload.sources_cited || ["DNS", "RDAP", "HTTP headers"]).join(", ")}.`],
-      ["FINDINGS", "Deterministic indicators", findings.length ? findings.slice(0, 3).join("; ") : "No deterministic indicators returned."]
-    ],
-    memo: payload.summary || "No briefing summary returned."
-  };
-  render();
-  revealResults();
-}
-
-document.addEventListener("orvex-debug-report", (event) => {
-  applyBackendReport(event.detail.domain, event.detail.payload);
-});
-
-function maybeRunMockSuccess() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get("mock") !== "success") return;
-  window.setTimeout(() => {
-    applyBackendReport("orvexintelligence.com", {
-      entity_value: "orvexintelligence.com",
-      case_id: "11111111-1111-4111-8111-111111111111",
-      report_id: "22222222-2222-4222-8222-222222222222",
-      risk_score: 67,
-      summary:
-        "Preliminary OSINT assessment indicates elevated exposure. Public domain posture requires DNS, certificate transparency, sanctions proximity, vendor footprint, and brand impersonation review before operational trust is assigned."
-    });
-  }, 600);
-}
-
 async function handleCheckoutReturn() {
   const params = new URLSearchParams(window.location.search);
   const checkout = params.get("checkout");
@@ -969,16 +609,6 @@ async function handleCheckoutReturn() {
   const nextQuery = params.toString();
   const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}${window.location.hash || ""}`;
   window.history.replaceState({}, "", nextUrl);
-}
-
-function findCase() {
-  const input = byId("entityInput").value.trim().toLowerCase();
-  const selected = cases.find((item) => item.name.toLowerCase().includes(input) || input.includes(item.name.toLowerCase()));
-  state.case = selected || cases[Math.floor(Math.random() * cases.length)];
-  state.lastCaseId = null;
-  state.lastReportId = null;
-  render();
-  showToast(selected ? "Dossier refreshed" : "Demo entity matched to nearest profile");
 }
 
 function showToast(message, type = "info") {
@@ -2019,8 +1649,8 @@ function buildCustomerFindings(entityType, modules, findings) {
     const dns = modules.dns || {};
     const http = modules.http || {};
     const rdap = modules.rdap || {};
-    if (http.checks?.has_https) add("HTTPS is available and the target responded successfully.");
-    if (dns.spf?.length && dns.dmarc?.length) add("SPF and DMARC records are present for mail authentication.");
+    if (http.ok && http.checks?.has_https) add("HTTPS is available and the target responded successfully.");
+    if (dns.ok && !dns.partial && dns.spf?.length && dns.dmarc?.length) add("SPF and DMARC records are present for mail authentication.");
     if (http.page_metadata?.html_language) add(`Page metadata detected language: ${http.page_metadata.html_language}.`);
     if (modules.rdap && !rdap.ok) add("Registry information is unavailable; this is a collection gap.");
   }
@@ -2037,8 +1667,8 @@ function buildCustomerFindings(entityType, modules, findings) {
     const profile = modules.company_profile || {};
     const vat = modules.vat_vies || {};
     if (profile.company_name) add(`Company profile parsed as ${profile.company_name}.`);
-    if (vat.vat_provided && vat.valid === true) add("VAT validation returned a valid result.");
-    if (modules.domain_posture?.ok) add("Official-domain technical posture was collected.");
+    if (vat.ok && vat.vat_provided && vat.valid === true) add("VAT validation returned a valid result.");
+    if (modules.domain_posture?.ok) add("Technical checks ran on the submitted domain.");
   }
 
   if (entityType === "wallet") {
@@ -2062,7 +1692,7 @@ function renderBulletList(items, emptyText) {
 }
 
 function renderSimpleReport(inputDomain, data) {
-  const score = Number.isFinite(Number(data?.risk_score)) ? Math.round(Number(data.risk_score)) : 0;
+  const score = buildIntelligenceCore(data?.osint_data).assessment.score;
   const summary = data?.summary || "Backend returned 200 OK, but no summary field was provided.";
   const entityType = data?.entity_type || data?.osint_data?.entity_type || selectedEntityType();
   const osintDomain = data?.osint_data?.domain || data?.osint_data?.wallet || data?.entity_value || inputDomain;
@@ -2091,7 +1721,7 @@ function renderSimpleReport(inputDomain, data) {
   updatePdfExportButtons(true, true);
   document.body.classList.add("has-live-report");
 
-  renderRiskScore(score);
+  renderRiskScore(score ?? "n/a");
   byId("riskScoreLabel").textContent = riskLabel(score).replace(" risk", "");
   byId("dossierName").textContent = displayEntity;
   byId("riskPill").textContent = riskLabel(score);
@@ -2129,7 +1759,7 @@ function renderSimpleReport(inputDomain, data) {
       <p>${escapeHtml(summary)}</p>
     </div>
     <div class="memo-section memo-meta">
-      <p><strong>${memoLabels.score}:</strong> ${reportDraft.osintData.coverage?.complete ? score+"/100" : "n/a"}</p>
+      <p><strong>${memoLabels.score}:</strong> ${score !== null ? score+"/100" : "n/a"}</p>
       <p><strong>${memoLabels.type}:</strong> ${escapeHtml(entityType)}</p>
       <p><strong>${memoLabels.value}:</strong> ${escapeHtml(displayEntity)}</p>
     </div>
@@ -2160,7 +1790,7 @@ function renderSimpleReport(inputDomain, data) {
 function renderLiveKpis(entityType, score, modules, findings) {
   const osint = state.lastAnalysis.osintData;
   const coverage = osint.coverage;
-  const complete = coverage?.complete === true;
+  const complete = coverage?.complete === true && score !== null;
   if (!complete) renderRiskScore("n/a");
   const it = currentLanguage === "it";
   const label = complete ? riskLabel(score) : (it ? "Valutazione incompleta" : "Incomplete assessment");
@@ -2168,7 +1798,7 @@ function renderLiveKpis(entityType, score, modules, findings) {
   document.querySelector(".meter i").style.width = coverage?.applicable ? (100 * coverage.collected / coverage.applicable) + "%" : "0%";
   byId("liveModuleCount").textContent = coverage?.collected ?? "—";
   byId("liveModuleLabel").textContent = it ? "Moduli riusciti" : "Successful checks";
-  byId("linkedCount").textContent = findings.length;
+
   byId("sourceCount").textContent = coverage?.collected ?? "—";
   byId("sourceLabel").textContent = (osint.sources_cited || []).join(" · ");
   byId("riskScoreLabel").textContent = label;
@@ -2324,7 +1954,7 @@ function renderPersonEmailPanel(emailPosture) {
     rows.push(rowHtml("Email", identity.email || emailPosture.email || "n/a"));
     rows.push(rowHtml("Domain", identity.domain || emailPosture.domain || "n/a"));
     rows.push(rowHtml("Breaches", breach.ok ? String(breach.breach_count || 0) : "n/a"));
-    rows.push(rowHtml("Risk", `${emailPosture.risk?.risk_score ?? 0}/100`));
+    rows.push(rowHtml("Risk", `${emailPosture.risk?.risk_score ?? "n/a"}/100`));
   } else {
     rows.push(rowHtml("Note", emailPosture.note || emailPosture.error || "Add an email to enable this check."));
   }
@@ -2335,7 +1965,7 @@ function renderPersonContextPanel(domainPosture, publicLinks) {
   const rows = [];
   rows.push(rowHtml("Domain posture", domainPosture.ok ? badgeHtml("Collected") : badgeHtml("Gap", "warn")));
   if (domainPosture.ok) {
-    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? 0}/100`));
+    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`));
     rows.push(rowHtml("HTTPS", observedBadge(domainPosture.modules?.http,domainPosture.modules?.http?.checks?.has_https,"","Confirmed")));
   }
   rows.push(rowHtml("Public links", String(publicLinks.links_provided || 0)));
@@ -2368,7 +1998,7 @@ function renderCompanyDomainPanel(domainPosture) {
     const modules = domainPosture.modules || {};
     const http = modules.http || {};
     const dns = modules.dns || {};
-    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? 0}/100`));
+    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`));
     rows.push(rowHtml("A records", formatList(dns.a)));
     rows.push(rowHtml("HTTPS", observedBadge(http,http.checks?.has_https,"","Confirmed")));
     rows.push(rowHtml("HSTS", observedBadge(http,http.checks?.has_hsts,"","Present")));
@@ -3039,8 +2669,8 @@ function buildReportHtml(report) {
       <section class="summary-grid">
         <div class="risk-box">
           <div class="risk-label">${escapeHtml(pdfText.riskScore)}</div>
-          <div class="risk-score">${osint.coverage?.complete ? Number(report.riskScore) || 0 : "n/a"}</div>
-          <div class="risk-label">${osint.coverage?.complete ? escapeHtml(localizeRiskLevel(riskLevel, pdfLang)) : (pdfLang === "it" ? "Valutazione incompleta" : "Incomplete assessment")}</div>
+          <div class="risk-score">${Number.isInteger(report.riskScore) ? report.riskScore : "n/a"}</div>
+          <div class="risk-label">${Number.isInteger(report.riskScore) && osint.coverage?.complete ? escapeHtml(localizeRiskLevel(riskLevel, pdfLang)) : (pdfLang === "it" ? "Valutazione incompleta" : "Incomplete assessment")}</div>
           <div class="risk-meter"><i></i></div>
         </div>
         <div class="memo">
@@ -3763,7 +3393,7 @@ async function loadSavedCaseReport(caseId) {
       entity_type: content.entity_type || osintData.entity_type || "domain",
       case_id: report.case_id,
       report_id: report.id,
-      risk_score: content.risk_score ?? osintData.risk?.risk_score ?? 0,
+      risk_score: content.risk_score ?? osintData.risk?.risk_score ?? "n/a",
       summary: report.ai_summary || content.summary || "Saved report loaded from Supabase.",
       osint_data: osintData
     };

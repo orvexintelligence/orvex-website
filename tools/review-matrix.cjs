@@ -12,9 +12,23 @@ const root=path.join(__dirname,"..");
  const dirty=!!execFileSync("git",["status","--porcelain"],{cwd:root,encoding:"utf8"}).trim();
  const backend=process.env.FUSION_REVIEW_BACKEND||path.join(root,"..","fusion-api-enterprise","backend");
  const python=process.env.FUSION_REVIEW_PYTHON||path.join(root,"..","fusion-env312","Scripts","python.exe");
- const assessed=JSON.parse(execFileSync(python,["-c","import json,sys;from services.coverage import assess_coverage; print(json.dumps({k:assess_coverage(v['osint_data']) for k,v in json.load(sys.stdin).items()}))"],
+ const assess=`
+import importlib, json, sys
+from services.coverage import assess_coverage
+
+def score(kind, data):
+    mod = importlib.import_module("services.osint_" + kind)
+    calculate = getattr(mod, "calculate_" + kind + "_risk")
+    if kind == "company":
+        score("domain", data["modules"]["domain_posture"])
+    data["risk"] = calculate(data["modules"])
+    return assess_coverage(data)
+
+print(json.dumps({k:score(k,v["osint_data"]) for k,v in json.load(sys.stdin).items()}))
+`;
+ const assessed=JSON.parse(execFileSync(python,["-c",assess],
    {cwd:backend,input:JSON.stringify(fixtures),encoding:"utf8"}));
- for(const k of Object.keys(fixtures)) fixtures[k].osint_data=assessed[k];
+ for(const k of Object.keys(fixtures)) Object.assign(fixtures[k],{osint_data:assessed[k],risk_score:assessed[k].risk.risk_score});
  const dir=path.join(root,"..","fusion-preview-checks",sha+(dirty?"-worktree":""));
  await fs.mkdir(dir,{recursive:true});
  const preview=fork(path.join(__dirname,"preview-fusion.cjs"),[],{silent:true,env:{...process.env,FUSION_PREVIEW_PORT:"0"}});
@@ -148,6 +162,12 @@ const root=path.join(__dirname,"..");
      document.getElementById("fusionPrintFrame")?.remove();
     },{data,kind,lang});
     if(kind==="domain"){
+      assert.match(await page.locator("#intelThreat").innerText(),/http\.csp \+8/);
+      for(const fmt of ["Json","Csv"]){
+        const downloaded=page.waitForEvent("download");
+        await page.locator("#intel"+fmt).click();
+        assert.equal((await downloaded).suggestedFilename(),"orvex-evidence."+fmt.toLowerCase());
+      }
       await page.locator("#intelIn").click();
       await page.locator("#intelFilter").selectOption("ip");
       assert.match(await page.locator("#intelDetails").innerText(),/192\.0\.2\.1/);
@@ -176,6 +196,7 @@ const root=path.join(__dirname,"..");
     await frame.contentFrame().locator("body h1").first().waitFor({state:"attached"});
     const html=await frame.evaluate(f=>f.contentDocument.documentElement.outerHTML);
     assert.match(html,/Orvex Analyst/);
+    if(kind==="domain")assert.match(html,/http\.csp \+8/);
     if(kind==="person")assert.match(html,lang==="it"?/Solo dati forniti/:/User-provided data only/);
     const name=[view,kind,lang].join("-"),printer=await browser.newPage({viewport:{width:w,height:h}});
     await printer.setContent(html);const bytes=await printer.pdf({preferCSSPageSize:true,printBackground:true,path:path.join(dir,name+".pdf")});await printer.close();

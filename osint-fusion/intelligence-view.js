@@ -18,11 +18,11 @@ const intelView = (() => {
     const checks=c.assessment.coverage;
     const absent=c.factors.filter(f=>/^(dns|mail_dns|http|domain_http)\./.test(f.key)
       && checks.some(m=>m.source===f.source && m.status==="collected"));
-    const potential=c.factors.filter(f=>!absent.includes(f));
+    const potential=c.factors.filter(f=>!absent.includes(f) && !f.key.startsWith("breach_exposure."));
     const groups=[
       [t("Fonti con risposta","Confirmed collection"),checks.filter(x=>x.status==="collected").map(x=>x.source)],
       [t("Controlli non rilevati","Controls not detected"),absent.map(x=>x.key)],
-      [t("Segnali da valutare","Potential anomalies"),[...potential.map(x=>x.key),...c.exposures.filter(x=>!x.verified).map(x=>x.name+" · HIBP?")]],
+      [t("Segnali da valutare","Potential anomalies"),[...potential.map(x=>x.key),...c.exposures.filter(x=>!x.verified).map(x=>x.name+" · "+t("Non verificato","Unverified"))]],
       [t("Verifiche non completate","Checks not completed"),checks.filter(x=>!["collected","local_check","not_applicable"].includes(x.status)).map(x=>x.source+" · "+x.status)],
       [t("Esposizioni documentate","Documented exposures"),c.exposures.filter(x=>x.verified).map(x=>x.name+" · "+x.source)],
       [t("Vulnerabilità","Vulnerabilities"),[t("Non valutate: prodotto e versione non verificati.","Not assessed: no verified product and version.")]]
@@ -50,6 +50,19 @@ const intelView = (() => {
   }
   function render(data) {
     const c=buildIntelligenceCore(data), t=fusionText;
+    byId("linkedCount").textContent=c.edges.length;
+    for(const format of ["Json","Csv"]){
+      const button=byId("intel"+format);
+      button.disabled=format==="Csv" && !c.edges.length;
+      button.onclick=()=>{
+        if(state.lastAnalysis?.osintData!==data)return;
+        const json=format==="Json";
+        const blob=new Blob([json?JSON.stringify(c,null,2):intelligenceCsv(c)],{type:json?"application/json":"text/csv;charset=utf-8"});
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(blob);a.download="orvex-evidence."+format.toLowerCase();a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      };
+    }
     byId("timeline").innerHTML=chronology(c);
     byId("intelThreat").innerHTML=explanation(c)+ '<div class="intel-groups">'+threat(c)+'</div>';
     const graph=byId("graph"), details=byId("intelDetails"), filters=byId("intelFilter");
@@ -159,5 +172,11 @@ const intelView = (() => {
     canvas.fusionMarkers={records,focus};
     canvas.dispatchEvent(new Event("fusion-markers"));
   }
-  return {render,print,clear:()=>{setMarkers([],null);byId("intelGeo").replaceChildren();}};
+  return {render,print,clear:()=>{
+    setMarkers([],null);
+    for(const id of ["intelGeo","intelDetails","intelThreat","timeline","graph"])byId(id).replaceChildren();
+    for(const id of ["intelIn","intelOut","intelReset","intelMap","intelTable","intelJson","intelCsv"])byId(id).onclick=null;
+    byId("intelFilter").onchange=null;
+    byId("graph").onpointerdown=null;
+  }};
 })();

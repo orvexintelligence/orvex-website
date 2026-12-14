@@ -126,4 +126,14 @@ function buildIntelligenceCore(input) {
     briefingSource:["local","openai"].includes(data.briefing_source)?data.briefing_source:"unknown"
   }};
 }
-if(typeof module==="object"&&module.exports)module.exports={buildIntelligenceCore};
+function intelligenceCsv(c) {
+  function cell(input) {
+    const value=String(input??"").replace(/[\u0000-\u001f\u007f]/g," ");
+    const safe=/^[\s\u200b-\u200f]*[=+@\-＝＋＠－]/u.test(value) ? "'"+value : value;
+    return '"'+safe.replaceAll('"','""')+'"';
+  }
+  const names=new Map(c.nodes.map(node=>[node.id,node.label]));
+  const rows=c.edges.map(e=>[names.get(e.from),e.relation,names.get(e.to),e.basis,e.sources.join(" + "),e.observedAt]);
+  return ["from,relation,to,basis,sources,observed_at",...rows.map(row=>row.map(cell).join(","))].join("\r\n");
+}
+if(typeof module==="object"&&module.exports)module.exports={buildIntelligenceCore,intelligenceCsv};

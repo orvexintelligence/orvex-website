@@ -112,7 +112,7 @@
         </div>
         <div class="confidence">
           <span>Source coverage</span>
-          <strong id="confidenceValue">82%</strong>
+          <strong id="confidenceValue"></strong>
           <div class="meter"><i style="width: 82%"></i></div>
         </div>
       </section>
@@ -174,29 +174,29 @@
       <section class="kpi-grid">
         <article>
           <span>Live modules</span>
-          <strong id="liveModuleCount">3</strong>
-          <em id="liveModuleLabel">DNS / HTTP / RDAP</em>
+          <strong id="liveModuleCount"></strong>
+          <em id="liveModuleLabel"></em>
         </article>
         <article>
           <span>Linked signals</span>
-          <strong id="linkedCount">43</strong>
+          <strong id="linkedCount"></strong>
           <em>Updated per scan</em>
         </article>
         <article>
           <span>Risk score</span>
-          <div class="risk-orb" id="riskOrb" style="--risk: 74">
+          <div class="risk-orb" id="riskOrb" style="--risk: 0">
             <svg viewBox="0 0 120 120" aria-hidden="true">
               <circle class="risk-track" cx="60" cy="60" r="48"></circle>
               <circle class="risk-progress" cx="60" cy="60" r="48"></circle>
             </svg>
-            <strong id="riskScore">74</strong>
+            <strong id="riskScore"></strong>
           </div>
-          <em id="riskScoreLabel">Elevated</em>
+          <em id="riskScoreLabel"></em>
         </article>
         <article>
           <span>Sources checked</span>
-          <strong id="sourceCount">126</strong>
-          <em id="sourceLabel">All cited in PDF</em>
+          <strong id="sourceCount"></strong>
+          <em id="sourceLabel"></em>
         </article>
       </section>
 
@@ -206,20 +206,12 @@
             <div class="panel-header">
               <div>
                 <p class="eyebrow">Current dossier</p>
-                <h2 id="dossierName">Helios Meridian Holdings</h2>
+                <h2 id="dossierName"></h2>
               </div>
               <span class="risk-pill" id="riskPill">Elevated risk</span>
             </div>
-            <p id="dossierSummary">
-              Cross-border holding company with indirect exposure to sanctioned jurisdictions, opaque beneficial ownership,
-              and multiple high-velocity domain registrations linked to procurement activity.
-            </p>
-            <div class="tags" id="tags">
-              <span>Beneficial ownership</span>
-              <span>Supply chain</span>
-              <span>Sanctions proximity</span>
-              <span>Domain cluster</span>
-            </div>
+            <p id="dossierSummary"></p>
+            <div class="tags" id="tags"></div>
           </section>
 
           <section class="panel graph-panel">
@@ -243,6 +235,10 @@
             <div class="graph" id="graph" aria-label="Entity relationship graph" tabindex="0"></div>
             <div id="intelDetails" aria-live="polite"></div>
             <p id="intelGeo"></p>
+            <div class="intel-tools">
+              <button id="intelJson" title="Export JSON">JSON ↓</button>
+              <button id="intelCsv" title="Export CSV">CSV ↓</button>
+            </div>
           </section>
           <section class="panel">
             <div class="panel-header"><h2>Threat Intelligence Center</h2></div>

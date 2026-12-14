@@ -44,3 +44,8 @@ test("only evidence-backed infrastructure coordinates",()=>{
   point.lat=91;assert.equal(build(d).geo.length,0);
   point.lat=10;d.entity_type="person";assert.equal(build(d).geo.length,0);
 });
+test("CSV resists formulas, embedded delimiters and quotes",()=>{
+  const {intelligenceCsv}=require("../osint-fusion/intelligence-core.js");
+  const d=input();d.modules.rdap.registrar='=SUM(10,20)"';
+  assert.ok(intelligenceCsv(build(d)).includes('"\'=SUM(10,20)"""'));
+});
