@@ -81,6 +81,9 @@ const root=path.join(__dirname,"..");
     await page.evaluate(lang=>applyLanguage(lang),lang);
     for(const term of ["annual","monthly"]){
       await page.locator('[data-billing="'+term+'"]').click();
+      if(view==="mobile" && lang==="it")await page.locator(".pricing-section").screenshot({path:path.join(dir,"mobile-"+term+"-it.png")});
+      const amounts=await page.locator(".price-card strong[data-monthly]").allTextContents();
+      assert.deepEqual(amounts,term==="annual"?["€290","€790"]:["€29","€79"]);
       const suffix=await page.locator(".price-card em").allTextContents();
       assert.deepEqual(suffix,Array(2).fill(lang==="it"?(term==="annual"?"una tantum per 12 mesi":"una tantum per 1 mese"):(term==="annual"?"once for 12 months":"once for 1 month")));
       assert.match(await page.locator(".pricing-grid").innerText(),lang==="it"?/Briefing locale/:/Local briefing/);
@@ -134,6 +137,7 @@ const root=path.join(__dirname,"..");
      const mutated=fuzz(report);inspect(mutated);mutated.entityType=kind;inspect(mutated);
      document.getElementById("fusionPrintFrame")?.remove();
     },{data,kind,lang});
+    if(kind==="person")assert.match(await page.locator("#memo").innerText(),lang==="it"?/Solo dati forniti/:/User-provided data only/);
     await page.locator("#exportReportSearch:visible, #exportReportInline:visible, #exportReport:visible").first().click();
     const frame=page.locator("#fusionPrintFrame");
     assert.equal(await frame.getAttribute("sandbox"),"allow-same-origin allow-modals");
