@@ -87,16 +87,19 @@ function buildIntelligenceCore(input) {
   }
   if(type==="wallet" && root && str(data.chain) && data.chain===mods.wallet_profile?.chain)
     edge(root,node("chain",str(data.chain)),"declared_chain","wallet_profile","declared");
-  const exposure=obj(mods.breach_exposure);
+  // A person's submitted email carries its own breach record; it stays disconnected from their name.
+  const nested=type==="person"?obj(mods.email_posture):null;
+  const source=nested?"email_posture.breach_exposure":"breach_exposure";
+  const exposure=obj(nested?obj(nested.modules).breach_exposure:mods.breach_exposure);
   const exposures=[];
-  if(type==="email" && root && exposure.ok===true && states.breach_exposure==="collected") {
+  if((type==="email" && root || nested && str(nested.email)) && exposure.ok===true && states[source]==="collected") {
+    const anchor=nested?node("email",str(nested.email)):root;
     for(const entry of arr(exposure.breaches)){
       const name=str(entry?.name)||str(entry?.title);
       if(!name)continue;
-      const verified=entry.is_verified===true;
-      const source="breach_exposure";
+      const verified=entry.is_verified===true && entry.is_fabricated!==true;
       if(verified) {
-        edge(root,node("breach",name),"listed_in",source);
+        edge(anchor,node("breach",name),"listed_in",source);
         event(entry.breach_date,"breach",source,name);
       }
       if(!exposures.some(e=>e.name===name))exposures.push({name,verified,source});

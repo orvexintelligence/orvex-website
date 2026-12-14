@@ -37,6 +37,30 @@ test("unverified exposure never becomes fact",()=>{
   assert.ok(!build(e).nodes.some(n=>n.kind==="breach"));
   e.coverage.modules.breach_exposure="failed";assert.equal(build(e).exposures.length,0);
 });
+test("fabricated exposure never becomes fact",()=>{
+  const e=input("email");e.modules.breach_exposure.breaches[0].is_fabricated=true;
+  const c=build(e);
+  assert.ok(!c.nodes.some(n=>n.kind==="breach"));assert.ok(c.exposures.every(x=>!x.verified));
+});
+test("a person's verified exposure is documented against the email, not the name",()=>{
+  const p=input("person"),e=fixtures.email.osint_data;
+  p.modules.email_posture={ok:true,email:"user@example.invalid",modules:structuredClone(e.modules)};
+  assert.equal(build(p).exposures.length,0);
+  p.coverage.modules["email_posture.breach_exposure"]="collected";
+  const c=build(p),edge=c.edges.find(x=>x.relation==="listed_in");
+  assert.deepEqual(c.exposures.map(x=>[x.name,x.verified]),[["Sample",true],["Unproven",false]]);
+  assert.equal(c.nodes.find(n=>n.id===edge.from).kind,"email");
+  assert.ok(c.edges.every(x=>x.from!==c.nodes[0].id && x.to!==c.nodes[0].id));
+  assert.ok(c.timeline.some(x=>x.kind==="breach" && x.source==="email_posture.breach_exposure"));
+  p.coverage.modules["email_posture.breach_exposure"]="failed";
+  assert.equal(build(p).exposures.length,0);
+});
+test("the globe is procedural and no image is distributed with it",()=>{
+  const fs=require("node:fs"),path=require("node:path"),root=path.join(__dirname,"../osint-fusion");
+  assert.deepEqual(fs.readdirSync(path.join(root,"vendor")).sort(),[".gitattributes","LICENSE","NOTICE.md","three.module.js"]);
+  for(const name of ["three-scene.js","global-scene.js","orbital-loader.js","index.html","app.js","vendor/NOTICE.md","vendor/.gitattributes"])
+    assert.doesNotMatch(fs.readFileSync(path.join(root,name),"utf8"),/earth_atmos|TextureLoader|\.jpe?g/i);
+});
 test("only evidence-backed infrastructure coordinates",()=>{
   const d=input(), point={ip:"192.0.2.1",verified:true,lat:10,lon:20,source:"fixture",observed_at:d.collected_at};
   d.modules.infrastructure_geo={ok:true,records:[point,{...point,ip:"192.0.2.9"}]};

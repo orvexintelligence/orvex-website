@@ -29,6 +29,30 @@ print(json.dumps({k:score(k,v["osint_data"]) for k,v in json.load(sys.stdin).ite
  const assessed=JSON.parse(execFileSync(python,["-c",assess],
    {cwd:backend,input:JSON.stringify(fixtures),encoding:"utf8"}));
  for(const k of Object.keys(fixtures)) Object.assign(fixtures[k],{osint_data:assessed[k],risk_score:assessed[k].risk.risk_score});
+ // The full Person report comes from the real collector, with only its providers replaced.
+ const collectPerson=`
+import json
+from types import SimpleNamespace as Reply
+from services import hibp, osint_domain, osint_email
+from services.coverage import assess_coverage
+from services.osint_person import collect_person_osint
+
+dns = {"a":["192.0.2.1"],"ns":["ns.example.com"],"mx":["10 mail.example.com"],"spf":["v=spf1 -all"],"dmarc":["v=DMARC1"]}
+records = [{"Name":"Documented","Title":"Documented","IsVerified":True,"BreachDate":"2023-02-04"},
+           {"Name":"Unproven","Title":"Unproven","IsVerified":False}]
+hibp.credential = lambda *a: "fixture"
+hibp.budget = Reply(take=lambda *a: True)
+hibp.requests = Reply(get=lambda *a, **k: Reply(status_code=200, ok=True, json=lambda: records), RequestException=OSError)
+osint_email.mail_dns_check = osint_domain.dns_lookup = lambda d: dict(dns)
+osint_email.domain_http_check = lambda d: {"has_https":True,"security_headers":{"hsts":"max-age=1"}}
+osint_domain.http_security_check = lambda d: {"https":{"ok":True},"checks":{"has_https":True}}
+osint_domain.rdap_lookup = lambda d: {"registrar":"Fixture","nameservers":["ns.example.com"],"creation_date":"2021-01-03"}
+data = assess_coverage(collect_person_osint("Fixture Person | user@example.com | example.com"))
+data.update(entity_value="Fixture Person", briefing_source="local")
+print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_score":data["risk"]["risk_score"],"summary":"SIMULAZIONE / SIMULATION","osint_data":data}))
+`;
+ const person=JSON.parse(execFileSync(python,["-c",collectPerson],{cwd:backend,encoding:"utf8",env:{...process.env,PYTHONDONTWRITEBYTECODE:"1"}}));
+ assert.equal(person.osint_data.coverage.complete,true);
  const dir=path.join(root,"..","fusion-preview-checks",sha+(dirty?"-worktree":""));
  await fs.mkdir(dir,{recursive:true});
  const preview=fork(path.join(__dirname,"preview-fusion.cjs"),[],{silent:true,env:{...process.env,FUSION_PREVIEW_PORT:"0"}});
@@ -197,6 +221,8 @@ print(json.dumps({k:score(k,v["osint_data"]) for k,v in json.load(sys.stdin).ite
     const html=await frame.evaluate(f=>f.contentDocument.documentElement.outerHTML);
     assert.match(html,/Orvex Analyst/);
     if(kind==="domain")assert.match(html,/http\.csp \+8/);
+    if(kind==="wallet"){assert.match(html,/1 POL/);assert.doesNotMatch(html,/\d ETH|First Seen/);}
+    if(kind==="email")assert.match(html,lang==="it"?/Unproven record · non verificato/:/Unproven record · unverified/);
     if(kind==="person")assert.match(html,lang==="it"?/Solo dati forniti/:/User-provided data only/);
     const name=[view,kind,lang].join("-"),printer=await browser.newPage({viewport:{width:w,height:h}});
     await printer.setContent(html);const bytes=await printer.pdf({preferCSSPageSize:true,printBackground:true,path:path.join(dir,name+".pdf")});await printer.close();
@@ -206,6 +232,22 @@ print(json.dumps({k:score(k,v["osint_data"]) for k,v in json.load(sys.stdin).ite
      assert.ok((await p.getTextContent()).items.length>0,"Empty page "+name+":"+n);
      await fs.writeFile(path.join(dir,name+"-"+n+".png"),canvas.toBuffer("image/png"));p.cleanup();}
     await loading.destroy();manifest.reports.push({name,pages,sha256:crypto.createHash("sha256").update(bytes).digest("hex")});
+   }
+   for(const lang of ["en","it"]){
+    const report=await page.evaluate(({person,lang})=>{
+      applyLanguage(lang);renderSimpleReport(person.entity_value,person);return buildReportHtml(state.lastAnalysis);
+    },{person,lang});
+    for(const panel of ["#httpResults","#rdapResults"]){
+      assert.match(await page.locator(panel).textContent(),/Collected/);
+      assert.doesNotMatch(await page.locator(panel).textContent(),/Gap/);
+    }
+    assert.doesNotMatch(report,/>Gap</);assert.match(report,/Documented · email_posture\.breach_exposure/);
+    const threat=await page.locator("#intelThreat").textContent();
+    assert.match(threat,/Documented · email_posture\.breach_exposure/);
+    assert.match(threat,lang==="it"?/Unproven · Non verificato/:/Unproven · Unverified/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Person evidence overflow "+view);
+    if(lang==="it")for(const [name,panel] of [["threat","#intelThreat"],["graph",".graph-panel"]])
+      await page.locator(panel).screenshot({path:path.join(dir,view+"-person-evidence-"+name+"-it.png")});
    }
    await page.evaluate(()=>exportProfessionalPdf());
    assert.equal(await page.locator("#fusionPrintFrame").getAttribute("sandbox"),"allow-same-origin allow-modals");

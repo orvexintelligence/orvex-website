@@ -1638,6 +1638,22 @@ function normalizeFindingText(item) {
   return text;
 }
 
+// Only records verified by the source, and not fabricated, count as exposure.
+function breachSummary(breach) {
+  const records = Array.isArray(breach?.breaches) ? breach.breaches : [];
+  const documented = records.filter(item => item?.is_verified === true && item.is_fabricated !== true);
+  return {
+    records, documented, unverified: records.length - documented.length,
+    title: item => (item.title || item.name) + (documented.includes(item) ? "" : fusionText(" · non verificato", " · unverified")),
+    classes: [...new Set(documented.flatMap(item => item.data_classes || []))]
+  };
+}
+
+function walletBalance(account, missing) {
+  const symbol = account.native_symbol;
+  return symbol ? `${account.native_balance ?? missing} ${symbol}` : "n/a";
+}
+
 function buildCustomerFindings(entityType, modules, findings) {
   const output = [];
   const add = (item) => {
@@ -1659,8 +1675,9 @@ function buildCustomerFindings(entityType, modules, findings) {
     const identity = modules.identity || {};
     const breach = modules.breach_exposure || {};
     if (identity.syntax_valid) add("Email syntax is valid.");
-    if (breach.ok && breach.breach_count > 0) add(`Breach intelligence detected ${breach.breach_count} exposure record(s).`);
-    if (breach.ok && breach.breach_count === 0) add("No breach exposure was returned by the configured breach intelligence source.");
+    const { records, documented } = breachSummary(breach);
+    if (breach.ok && documented.length) add(`Breach intelligence detected ${documented.length} exposure record(s).`);
+    if (breach.ok && !records.length) add("No breach exposure was returned by the configured breach intelligence source.");
   }
 
   if (entityType === "company") {
@@ -1895,8 +1912,8 @@ function renderWalletProfilePanel(wallet, profile) {
   } else {
     rows.push(rowHtml("Address", profile.address || wallet));
     rows.push(rowHtml("Format", profile.format || "n/a"));
-    rows.push(rowHtml("Chain", profile.chain || "ethereum"));
-    rows.push(rowHtml("Chain ID", profile.chain_id || "1"));
+    rows.push(rowHtml("Chain", profile.chain || "n/a"));
+    rows.push(rowHtml("Chain ID", profile.chain_id || "n/a"));
     rows.push(rowHtml("Checksum", profile.checksum_verified ? badgeHtml("Verified") : badgeHtml("Not enforced", "warn")));
   }
   byId("dnsResults").innerHTML = rows.join("");
@@ -1907,10 +1924,10 @@ function renderWalletActivityPanel(account) {
   rows.push(rowHtml("Provider", account.provider || "Etherscan V2"));
   rows.push(rowHtml("Status", account.configured ? (account.ok ? badgeHtml("Connected") : badgeHtml("Failed", "fail")) : badgeHtml("API key needed", "warn")));
   if (account.configured && account.ok) {
-    rows.push(rowHtml("Balance", `${account.native_balance_eth ?? 0} ETH`));
+    rows.push(rowHtml("Balance", walletBalance(account, 0)));
     rows.push(rowHtml("Tx sample", String(account.transaction_count_sample ?? 0)));
-    rows.push(rowHtml("First seen", account.first_seen || "n/a"));
-    rows.push(rowHtml("Last seen", account.last_seen || "n/a"));
+    rows.push(rowHtml("Oldest in sample", account.oldest_in_sample || "n/a"));
+    rows.push(rowHtml("Newest in sample", account.newest_in_sample || "n/a"));
   }
   rows.push(rowHtml("Note", account.note || account.error || "n/a"));
   byId("httpResults").innerHTML = rows.join("");
@@ -1953,7 +1970,7 @@ function renderPersonEmailPanel(emailPosture) {
     const breach = emailPosture.modules?.breach_exposure || {};
     rows.push(rowHtml("Email", identity.email || emailPosture.email || "n/a"));
     rows.push(rowHtml("Domain", identity.domain || emailPosture.domain || "n/a"));
-    rows.push(rowHtml("Breaches", breach.ok ? String(breach.breach_count || 0) : "n/a"));
+    rows.push(rowHtml("Breaches", breach.ok ? String(breachSummary(breach).documented.length) : "n/a"));
     rows.push(rowHtml("Risk", `${emailPosture.risk?.risk_score ?? "n/a"}/100`));
   } else {
     rows.push(rowHtml("Note", emailPosture.note || emailPosture.error || "Add an email to enable this check."));
@@ -2086,11 +2103,12 @@ function renderBreachExposurePanel(email, breachExposure) {
     rows.push(rowHtml("Provider", "Orvex Breach Intelligence"));
     rows.push(rowHtml("Error", breachExposure.error || "Breach intelligence module did not return data."));
   } else {
-    const breaches = Array.isArray(breachExposure.breaches) ? breachExposure.breaches : [];
+    const { records, documented, unverified, title, classes } = breachSummary(breachExposure);
     rows.push(rowHtml("Email", email));
-    rows.push(rowHtml("Breaches", breachExposure.breach_count ? badgeHtml(String(breachExposure.breach_count), "fail") : badgeHtml("0")));
-    rows.push(rowHtml("Top records", breaches.length ? htmlLines(breaches.slice(0,5).map(item=>item.title || item.name)) : "No breach records returned"));
-    rows.push(rowHtml("Data classes", formatList([...new Set(breaches.flatMap((item) => item.data_classes || []))].slice(0, 10))));
+    rows.push(rowHtml("Breaches", documented.length ? badgeHtml(String(documented.length), "fail") : badgeHtml("0")));
+    if (unverified) rows.push(rowHtml("Unverified", String(unverified)));
+    rows.push(rowHtml("Top records", records.length ? htmlLines([...documented, ...records.filter(item => !documented.includes(item))].slice(0,5).map(title)) : "No breach records returned"));
+    rows.push(rowHtml("Data classes", formatList(classes.slice(0, 10))));
   }
   byId("rdapResults").innerHTML = rows.join("");
 }
@@ -2969,7 +2987,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
     const mailDns = modules.mail_dns || {};
     const domainHttp = modules.domain_http || {};
     const breach = modules.breach_exposure || {};
-    const breaches = Array.isArray(breach.breaches) ? breach.breaches : [];
+    const { records, documented, unverified, title, classes } = breachSummary(breach);
     return `
       <section class="section">
         <h2>${escapeHtml(text.identityShield)}</h2>
@@ -3001,9 +3019,10 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Source", "Have I Been Pwned"],
           ["Module Status", !breach.configured ? badgePlain("Not configured", "warn") : breach.ok ? badgePlain("OK") : badgePlain("Failed", "fail")],
-          ["Breach Count", breach.ok ? String(breach.breach_count || 0) : "n/a"],
-          ["Top Breaches", htmlLines(breaches.slice(0, 8).map(item => item.title || item.name))],
-          ["Data Classes", formatPlainList([...new Set(breaches.flatMap((item) => item.data_classes || []))])],
+          ["Breach Count", breach.ok ? String(documented.length) : "n/a"],
+          ["Unverified Records", breach.ok ? String(unverified) : "n/a"],
+          ["Top Breaches", htmlLines([...documented, ...records.filter(item => !documented.includes(item))].slice(0, 8).map(title))],
+          ["Data Classes", formatPlainList(classes)],
           ["Error", breach.error || "n/a"]
         ])}
       </section>
@@ -3085,8 +3104,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Address", profile.address || report.entityValue || "n/a"],
           ["Format", profile.format || "n/a"],
-          ["Chain", profile.chain || "ethereum"],
-          ["Chain ID", profile.chain_id || "1"],
+          ["Chain", profile.chain || "n/a"],
+          ["Chain ID", profile.chain_id || "n/a"],
           ["Checksum", profile.checksum_verified ? badgePlain("Verified") : badgePlain("Not enforced", "warn")]
         ])}
       </section>
@@ -3096,10 +3115,10 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Provider", account.provider || "Etherscan V2"],
           ["Module Status", account.configured ? (account.ok ? badgePlain("OK") : badgePlain("Failed", "fail")) : badgePlain("API key needed", "warn")],
-          ["Native Balance", `${account.native_balance_eth ?? "n/a"} ETH`],
+          ["Native Balance", walletBalance(account, "n/a")],
           ["Transaction Sample", account.transaction_count_sample ?? "n/a"],
-          ["First Seen", account.first_seen || "n/a"],
-          ["Last Seen", account.last_seen || "n/a"],
+          ["Oldest in Sample", account.oldest_in_sample || "n/a"],
+          ["Newest in Sample", account.newest_in_sample || "n/a"],
           ["Error", account.error || "n/a"]
         ])}
       </section>
@@ -3205,7 +3224,7 @@ function buildRecommendations(report, modules, findings) {
     const domainHttp = modules.domain_http || {};
     const breach = modules.breach_exposure || {};
     if (!breach.configured) recommendations.push("Configure HIBP_API_KEY server-side to enable breach exposure checks.");
-    if (breach.ok && breach.breach_count > 0) recommendations.push("Prioritize credential rotation and MFA review for accounts tied to this email address.");
+    if (breach.ok && breachSummary(breach).documented.length) recommendations.push("Prioritize credential rotation and MFA review for accounts tied to this email address.");
     if (identity.is_consumer_email_domain) recommendations.push("Treat consumer mailbox providers as weaker evidence for corporate identity unless independently verified.");
     if (identity.is_disposable_domain) recommendations.push("Reject or manually review disposable email addresses in onboarding and vendor workflows.");
     if (identity.is_role_account) recommendations.push("Confirm ownership and business context before trusting role-based mailboxes.");

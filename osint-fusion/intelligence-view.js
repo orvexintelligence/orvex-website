@@ -8,7 +8,7 @@ const intelView = (() => {
     observation:"Osservazione",undated:"Riferimento assente",observed:"Osservato",declared:"Dichiarato",
     listed_in:"Presente in",registered_via:"Registrar",mail_exchange:"Server MX",nameserver:"Nameserver",
     resolves_to:"Record A",declared_chain:"Rete indicata",submitted_domain:"Dominio indicato",email_domain:"Dominio email",
-    target:"Soggetto",domain:"Dominio",ip:"IP",chain:"Rete",registrar:"Registrar"
+    target:"Soggetto",email:"Email",domain:"Dominio",ip:"IP",chain:"Rete",registrar:"Registrar"
   };
   const word = k => fusionText(names[k] || k,k.replaceAll("_"," "));
   const label = (core,id) => core.nodes.find(n=>n.id===id)?.label || "";
