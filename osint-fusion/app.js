@@ -374,14 +374,19 @@ function currentEntityInputValue(entityType = selectedEntityType()) {
 
   const companyName = mainValue.trim();
   const companyDomain = byId("companyDomainInput")?.value?.trim() || "";
-  const companyVat = normalizeVatInput(byId("companyVatInput")?.value?.trim() || "");
+  const vatField = byId("companyVatInput")?.value?.trim() || "";
+  const companyVat = normalizeVatInput(vatField);
+  if (vatField && !/^[A-Z]{2}(?=[A-Z0-9]*[0-9])[A-Z0-9]{8,12}$/.test(companyVat)) return "";
+  if (companyDomain && !/^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,63}(?:\/[^\s|]*)?$/i.test(companyDomain)) return "";
   return [companyName, companyDomain, companyVat].filter(Boolean).join(" | ");
 }
 
 function normalizeVatInput(value) {
-  const cleaned = value.replace(/[^a-z0-9]/gi, "").toUpperCase();
-  if (/^\d{11}$/.test(cleaned)) return `IT${cleaned}`;
-  return cleaned;
+  const cleaned = value.trim().toUpperCase();
+  if (!/^[A-Z0-9 -]*$/.test(cleaned)) return "";
+  const compact = cleaned.replace(/[ -]/g, "");
+  if (/^\d{11}$/.test(compact)) return `IT${compact}`;
+  return compact;
 }
 
 function normalizeEntityValue(value, entityType) {
@@ -404,7 +409,7 @@ function isValidEntity(value, entityType) {
 }
 
 function entityValidationMessage(entityType) {
-  if (entityType === "company") return "Enter a company name or official domain before running analysis";
+  if (entityType === "company") return fusionText("Controlla nome, dominio e partita IVA nei rispettivi campi.","Check the company name, domain and VAT number in their respective fields.");
   if (entityType === "wallet") return "Enter a valid EVM wallet address before running analysis";
   if (entityType === "person") return "Enter a name, email, domain, or public link for Identity Review";
   return entityType === "email"
@@ -1395,8 +1400,8 @@ byId("entityType")?.addEventListener("change", () => {
     input.placeholder = "name@company.com";
   } else if (entityType === "company") {
     const parts = input.value.split("|").map((item) => item.trim()).filter(Boolean);
-    const currentDomain = input.value.includes(".") ? normalizeDomain(input.value) : "";
-    input.value = parts[0] && !parts[0].includes(".") ? parts[0] : "";
+    const currentDomain = parts.length===1 && /^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,63}(?:\/\S*)?$/i.test(parts[0]) ? normalizeDomain(parts[0]) : "";
+    input.value = currentDomain ? "" : parts[0] || "";
     input.placeholder = "Company name";
     if (companyDomainInput) {
       companyDomainInput.value = parts[1] || currentDomain || "";
@@ -1641,17 +1646,24 @@ function normalizeFindingText(item) {
 // Only records verified by the source, and not fabricated, count as exposure.
 function breachSummary(breach) {
   const records = Array.isArray(breach?.breaches) ? breach.breaches : [];
-  const documented = records.filter(item => item?.is_verified === true && item.is_fabricated !== true);
+  const documented = records.filter(documentedExposure);
   return {
     records, documented, unverified: records.length - documented.length,
-    title: item => (item.title || item.name) + (documented.includes(item) ? "" : fusionText(" · non verificato", " · unverified")),
+    title: item => (item?.title || item?.name || "n/a") + (documented.includes(item) ? "" : fusionText(" · non verificato", " · unverified")),
     classes: [...new Set(documented.flatMap(item => item.data_classes || []))]
   };
 }
 
-function walletBalance(account, missing) {
-  const symbol = account.native_symbol;
-  return symbol ? `${account.native_balance ?? missing} ${symbol}` : "n/a";
+function walletBalance(account) {
+  if(account.balance_verified!==true || !Number.isFinite(account.native_balance) ||
+     account.native_balance<0 || !["ETH","POL","BNB"].includes(account.native_symbol))return "n/a";
+  return account.native_balance+" "+account.native_symbol;
+}
+
+function walletStatus(account, badge) {
+  if(!account.configured)return badge(fusionText("Non configurato","Not configured"),"warn");
+  if(account.partial)return badge(fusionText("Dati incompleti","Incomplete data"),"warn");
+  return account.ok ? badge("OK") : badge(fusionText("Fonte indisponibile","Source unavailable"),"warn");
 }
 
 function buildCustomerFindings(entityType, modules, findings) {
@@ -1922,10 +1934,10 @@ function renderWalletProfilePanel(wallet, profile) {
 function renderWalletActivityPanel(account) {
   const rows = [];
   rows.push(rowHtml("Provider", account.provider || "Etherscan V2"));
-  rows.push(rowHtml("Status", account.configured ? (account.ok ? badgeHtml("Connected") : badgeHtml("Failed", "fail")) : badgeHtml("API key needed", "warn")));
+  rows.push(rowHtml("Status", walletStatus(account,badgeHtml)));
+  rows.push(rowHtml("Balance", walletBalance(account)));
   if (account.configured && account.ok) {
-    rows.push(rowHtml("Balance", walletBalance(account, 0)));
-    rows.push(rowHtml("Tx sample", String(account.transaction_count_sample ?? 0)));
+    rows.push(rowHtml("Tx sample", String(account.transaction_count_sample ?? "n/a")));
     rows.push(rowHtml("Oldest in sample", account.oldest_in_sample || "n/a"));
     rows.push(rowHtml("Newest in sample", account.newest_in_sample || "n/a"));
   }
@@ -1954,7 +1966,7 @@ function renderPersonProfilePanel(person, profile) {
     rows.push(rowHtml("Status", badgeHtml("Failed", "fail")));
     rows.push(rowHtml("Error", profile.error || "Identity profile module did not return data."));
   } else {
-    rows.push(rowHtml("Name", profile.name || person || "Not provided"));
+    rows.push(rowHtml(fusionText("Nome dichiarato","Declared name"), profile.name_basis==="declared" ? profile.name : "n/a"));
     rows.push(rowHtml("Email", profile.email || "Not provided"));
     rows.push(rowHtml("Domain", profile.domain || "Not provided"));
     rows.push(rowHtml("Private data", profile.private_data_collected ? badgeHtml("Collected", "fail") : badgeHtml("No")));
@@ -3114,8 +3126,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         <h2>${escapeHtml(text.onchainAccount)}</h2>
         ${reportTable([
           ["Provider", account.provider || "Etherscan V2"],
-          ["Module Status", account.configured ? (account.ok ? badgePlain("OK") : badgePlain("Failed", "fail")) : badgePlain("API key needed", "warn")],
-          ["Native Balance", walletBalance(account, "n/a")],
+          ["Module Status", walletStatus(account,badgePlain)],
+          ["Native Balance", walletBalance(account)],
           ["Transaction Sample", account.transaction_count_sample ?? "n/a"],
           ["Oldest in Sample", account.oldest_in_sample || "n/a"],
           ["Newest in Sample", account.newest_in_sample || "n/a"],
@@ -3144,7 +3156,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
       <section class="section">
         <h2>${escapeHtml(text.identityReview)}</h2>
         ${reportTable([
-          ["Name", profile.name || report.entityValue || "n/a"],
+          [fusionText("Nome dichiarato","Declared name"), profile.name_basis==="declared" ? profile.name : "n/a"],
           ["Email", profile.email || "Not provided"],
           ["Domain", profile.domain || "Not provided"],
           ["Private Data", profile.private_data_collected ? badgePlain("Collected", "fail") : badgePlain("No")]

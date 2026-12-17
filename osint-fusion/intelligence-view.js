@@ -36,6 +36,11 @@ const intelView = (() => {
       t("Somma delle regole, massimo 100. Non è una probabilità.","Rule total, capped at 100. Not a probability."))+'</p><p>'+
       escapeHtml(c.factors.map(x=>x.key+" +"+x.points).join(" · ")||t("Contributi non disponibili","No contributions available"))+'</p>';
   }
+  function limitNote(c) {
+    if(!c.truncated)return "";
+    return fusionText("Vista parziale: limite di visualizzazione raggiunto.","Partial view: display limit reached.")+
+      (c.omittedExposures?fusionText(" Record di esposizione omessi: "," Exposure records omitted: ")+c.omittedExposures:"");
+  }
   function chronology(c) {
     return c.timeline.map(e=>'<article class="event"><time>'+escapeHtml(e.date)+'</time><div><strong>'+
       escapeHtml(word(e.kind)+" · "+word(e.phase))+'</strong><p>'+escapeHtml(e.subject+" / "+e.source)+'</p></div></article>').join("") ||
@@ -45,7 +50,7 @@ const intelView = (() => {
     const c=buildIntelligenceCore(data), t=fusionText;
     const rows=c.edges.map(e=>'<p>'+escapeHtml(relation(c,e).join(" / "))+'</p>').join("");
     return '<section class="section intel-print" style="break-inside:auto;overflow-wrap:anywhere"><h2>Orvex Analyst</h2>'+
-      explanation(c)+threat(c)+'<h2>'+t("Relazioni e provenienza","Relationships and provenance")+'</h2>'+
+      escapeHtml(limitNote(c))+explanation(c)+threat(c)+'<h2>'+t("Relazioni e provenienza","Relationships and provenance")+'</h2>'+
       (rows||t("Nessuna relazione documentata","No documented relations"))+'<h2>Timeline</h2>'+chronology(c)+'</section>';
   }
   function render(data) {
@@ -63,13 +68,13 @@ const intelView = (() => {
         setTimeout(()=>URL.revokeObjectURL(a.href),30000);
       };
     }
-    byId("timeline").innerHTML=chronology(c);
+    byId("timeline").innerHTML=escapeHtml(limitNote(c))+chronology(c);
     byId("intelThreat").innerHTML=explanation(c)+ '<div class="intel-groups">'+threat(c)+'</div>';
     const graph=byId("graph"), details=byId("intelDetails"), filters=byId("intelFilter");
     const kinds=[...new Set(c.nodes.map(n=>n.kind))];
     filters.replaceChildren(new Option(t("Tutti i tipi","All types"),""));
     for(const k of kinds) filters.add(new Option(word(k),k));
-    byId("intelLegend").textContent=t("Linea continua: osservato · tratteggio: dichiarato","Solid: observed · dashed: declared");
+    byId("intelLegend").textContent=t("Linea continua: osservato · tratteggio: dichiarato","Solid: observed · dashed: declared")+" "+limitNote(c);
     let scale=null, table=false, selected=c.nodes[0]?.id;
     const select=id=>{
       selected=id;

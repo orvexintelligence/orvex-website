@@ -38,7 +38,7 @@ from services.coverage import assess_coverage
 from services.osint_person import collect_person_osint
 
 dns = {"a":["192.0.2.1"],"ns":["ns.example.com"],"mx":["10 mail.example.com"],"spf":["v=spf1 -all"],"dmarc":["v=DMARC1"]}
-records = [{"Name":"Documented","Title":"Documented","IsVerified":True,"BreachDate":"2023-02-04"},
+records = [{"Name":"Documented","Title":"Documented","IsVerified":True,"IsFabricated":False,"BreachDate":"2023-02-04"},
            {"Name":"Unproven","Title":"Unproven","IsVerified":False}]
 hibp.credential = lambda *a: "fixture"
 hibp.budget = Reply(take=lambda *a: True)
@@ -234,6 +234,30 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
     await loading.destroy();manifest.reports.push({name,pages,sha256:crypto.createHash("sha256").update(bytes).digest("hex")});
    }
    for(const lang of ["en","it"]){
+    const limits=await page.evaluate(({person,lang,wallet})=>{
+      applyLanguage(lang);
+      const data=person.osint_data, breaches=data.modules.email_posture.modules.breach_exposure.breaches;
+      const verified=breaches[0];
+      breaches.splice(0,2,...Array.from({length:40},(_,i)=>({name:"Unverified"+i,is_verified:true})),verified);
+      renderSimpleReport(person.entity_value,person);
+      const partial=buildReportHtml(state.lastAnalysis), timeline=byId("timeline").textContent;
+      const graph=byId("intelLegend").textContent, documented=breachSummary({breaches}).documented.length;
+      const account=wallet.osint_data.modules.etherscan_account;
+      Object.assign(account,{ok:false,partial:true,balance_verified:false,native_balance:null});
+      wallet.osint_data.coverage.complete=false;
+      renderSimpleReport(wallet.entity_value,wallet);
+      return {partial,timeline,graph,documented,walletHtml:buildReportHtml(state.lastAnalysis),
+        walletUI:byId("httpResults").textContent,score:byId("riskScore").textContent};
+    },{person,lang,wallet:fixtures.wallet});
+    const note=lang==="it"?/omessi: 1/:/omitted: 1/;
+    for(const text of [limits.partial,limits.timeline,limits.graph])assert.match(text,note);
+    assert.match(limits.timeline,/Documented/);
+    assert.equal(limits.documented,1);
+    for(const text of [limits.walletHtml,limits.walletUI]){
+      assert.doesNotMatch(text,/0 POL/);
+      assert.match(text,lang==="it"?/Dati incompleti/:/Incomplete data/);
+    }
+    assert.equal(limits.score,"n/a");
     const report=await page.evaluate(({person,lang})=>{
       applyLanguage(lang);renderSimpleReport(person.entity_value,person);return buildReportHtml(state.lastAnalysis);
     },{person,lang});

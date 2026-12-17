@@ -1,9 +1,22 @@
 "use strict";
 // Local evidence model; no network calls or identity/geolocation inference.
+function documentedExposure(item) {
+  return item?.is_verified===true && item.is_fabricated===false && item.flags_valid!==false &&
+    typeof item.name==="string" && item.name.trim().length>0 && item.name.trim().length<=253 &&
+    !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(item.name) &&
+    ["is_sensitive","is_stealer_log","is_malware"].every(k=>item[k]==null || typeof item[k]==="boolean") &&
+    (item.data_classes==null || (Array.isArray(item.data_classes) && item.data_classes.every(v=>typeof v==="string")));
+}
+
 // One bounded, report-scoped model shared by screen and print.
 function buildIntelligenceCore(input) {
   const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-  const arr = v => Array.isArray(v) ? v.slice(0, 40) : [];
+  let truncated=false, omittedExposures=0;
+  function arr(v) {
+    if(!Array.isArray(v))return [];
+    if(v.length>40)truncated=true;
+    return v.slice(0,40);
+  }
   const str = v => typeof v === "string" && v.trim() && !/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(v) && v.length <= 253 ? v.trim() : null;
   const host = v => {
     v = str(v)?.toLowerCase().replace(/\.$/, "");
@@ -22,7 +35,7 @@ function buildIntelligenceCore(input) {
     if (!label) return null;
     const key = JSON.stringify([kind,label]);
     if (ids.has(key)) return ids.get(key);
-    if (nodes.length >= 60) return null;
+    if (nodes.length >= 60) {truncated=true;return null;}
     const id = "n" + nodes.length;
     nodes.push({id,kind,label}); ids.set(key,id); return id;
   }
@@ -34,13 +47,14 @@ function buildIntelligenceCore(input) {
       if (!row.sources.includes(source)) row.sources.push(source);
       return;
     }
-    if (edges.length >= 100) return;
+    if (edges.length >= 100) {truncated=true;return;}
     const row = {from,to,relation,sources:[source],basis,observedAt};
     edges.push(row); relations.set(key,row);
   }
   function event(value,kind,source,subject) {
     const d = date(value);
-    if (!d || timeline.length >= 50 || timeline.some(e => e.date===d && e.kind===kind && e.source===source && e.subject===subject)) return;
+    if (timeline.length>=50) {truncated=true;return;}
+    if (!d || timeline.some(e => e.date===d && e.kind===kind && e.source===source && e.subject===subject)) return;
     const future = observedAt && Date.parse(d)>Date.parse(observedAt);
     if(future && kind!=="expiration") return;
     timeline.push({date:d,kind,source,subject,phase:kind==="collection"?"observation":
@@ -50,8 +64,11 @@ function buildIntelligenceCore(input) {
   if(!["email","person","company","wallet","domain"].includes(type))return {
     nodes,edges,timeline,geo:[],exposures:[],factors:[],assessment:{score:null,coverage:[]}
   };
-  const label = str(data[{domain:"domain",email:"email",company:"company",wallet:"wallet",person:"person"}[type]]) || str(data.entity_value);
+  const profile=obj(obj(data.modules).identity_profile);
+  const label = type==="person" ? (profile.name_basis==="declared" ? str(profile.name) : null)
+    : str(data[type]) || str(data.entity_value);
   const root = node(type==="domain"?"domain":"target",type==="domain"?host(label):label);
+  if(root && type==="person")nodes[0].basis="declared";
   function infra(record,prefix,anchor,relation) {
     record=obj(record); const mods=obj(record.modules), domain=host(record.domain);
     if ((relation==="email_domain" && !str(record.email)?.includes("@")) || !domain || (relation==="email_domain" && host(str(record.email)?.split("@").at(-1))!==domain)) return;
@@ -80,6 +97,40 @@ function buildIntelligenceCore(input) {
     }
   }
   const mods=obj(data.modules);
+  // A person's submitted email carries its own breach record; it stays disconnected from their name.
+  const nested=type==="person"?obj(mods.email_posture):null;
+  const source=nested?"email_posture.breach_exposure":"breach_exposure";
+  const exposure=obj(nested?obj(nested.modules).breach_exposure:mods.breach_exposure);
+  const exposures=[];
+  const nestedEmail=str(nested?.email);
+  const matches=nestedEmail && (!data.email || str(data.email)?.toLowerCase()===nestedEmail.toLowerCase());
+  if((type==="email" && root || matches) && exposure.ok===true && states[source]==="collected") {
+    const anchor=nested?node("email",nestedEmail):root;
+    nodes.find(n=>n.id===anchor).basis="declared";
+    // Prefer the documented copy of a repeated record before applying the display limit.
+    const entries=Array.isArray(exposure.breaches)?exposure.breaches:[];
+    const unique=new Map();
+    for(const entry of entries){
+      const name=str(entry?.name)||str(entry?.title);
+      if(!name)continue;
+      const verified=!!documentedExposure(entry);
+      if(!unique.has(name) || verified && !unique.get(name).verified)
+        unique.set(name,{name,verified,entry});
+    }
+    omittedExposures=Math.max(0,unique.size-40);
+    if(omittedExposures)truncated=true;
+    for(const priority of [true,false]){
+      for(const {name,verified,entry} of unique.values()){
+        if(exposures.length>=40)break;
+        if(verified!==priority)continue;
+        if(verified){
+          edge(anchor,node("breach",name),"listed_in",source);
+          event(entry.breach_date,"breach",source,name);
+        }
+        exposures.push({name,verified,source});
+      }
+    }
+  }
   if(root && (type==="domain" || type==="email")) infra(data,"",root,type==="email"?"email_domain":"report_subject");
   if(type==="company" || type==="person") {
     // Infrastructure supplied alongside a person stays disconnected from their name.
@@ -87,24 +138,6 @@ function buildIntelligenceCore(input) {
   }
   if(type==="wallet" && root && str(data.chain) && data.chain===mods.wallet_profile?.chain)
     edge(root,node("chain",str(data.chain)),"declared_chain","wallet_profile","declared");
-  // A person's submitted email carries its own breach record; it stays disconnected from their name.
-  const nested=type==="person"?obj(mods.email_posture):null;
-  const source=nested?"email_posture.breach_exposure":"breach_exposure";
-  const exposure=obj(nested?obj(nested.modules).breach_exposure:mods.breach_exposure);
-  const exposures=[];
-  if((type==="email" && root || nested && str(nested.email)) && exposure.ok===true && states[source]==="collected") {
-    const anchor=nested?node("email",str(nested.email)):root;
-    for(const entry of arr(exposure.breaches)){
-      const name=str(entry?.name)||str(entry?.title);
-      if(!name)continue;
-      const verified=entry.is_verified===true && entry.is_fabricated!==true;
-      if(verified) {
-        edge(anchor,node("breach",name),"listed_in",source);
-        event(entry.breach_date,"breach",source,name);
-      }
-      if(!exposures.some(e=>e.name===name))exposures.push({name,verified,source});
-    }
-  }
   // Coordinates can only reference an observed infrastructure IP, never a person or address.
   const geo=[];
   if(["domain","company"].includes(type) && states.infrastructure_geo==="collected" && mods.infrastructure_geo?.ok===true){
@@ -121,10 +154,11 @@ function buildIntelligenceCore(input) {
     .map(([key,points])=>({key,points,source:key.split(".")[0]}));
   event(data.collected_at,"collection","collected_at",str(type)||"analysis");
   timeline.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)||a.source.localeCompare(b.source));
-  return {version:2,observedAt,geo,exposures,factors,nodes,edges,timeline,assessment:{
+  const findings=arr(risk.findings).filter(v=>typeof v==="string").map(v=>v.slice(0,600));
+  return {version:3,observedAt,geo,exposures,omittedExposures,truncated,factors,nodes,edges,timeline,assessment:{
     score:Number.isInteger(risk.risk_score)&&risk.risk_score>=0&&risk.risk_score<=100&&coverage.complete===true?risk.risk_score:null,
     complete:coverage.complete===true,
-    findings:arr(risk.findings).filter(v=>typeof v==="string").map(v=>v.slice(0,600)),
+    findings,
     coverage:Object.entries(states).slice(0,60).filter(([k,v])=>typeof v==="string").map(([source,status])=>({source,status})),
     briefingSource:["local","openai"].includes(data.briefing_source)?data.briefing_source:"unknown"
   }};
