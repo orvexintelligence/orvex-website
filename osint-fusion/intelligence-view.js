@@ -75,7 +75,8 @@ const intelView = (() => {
     filters.replaceChildren(new Option(t("Tutti i tipi","All types"),""));
     for(const k of kinds) filters.add(new Option(word(k),k));
     byId("intelLegend").textContent=t("Linea continua: osservato · tratteggio: dichiarato","Solid: observed · dashed: declared")+" "+limitNote(c);
-    let scale=null, table=false, selected=c.nodes[0]?.id;
+    const documented=c.edges.find(e=>e.relation==="listed_in");
+    let scale=null, table=false, selected=documented?.from ?? c.nodes[0]?.id;
     const select=id=>{
       selected=id;
       graph.querySelectorAll("[data-node]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.node===id));
@@ -115,7 +116,16 @@ const intelView = (() => {
         const stage=document.createElement("div");
         stage.className="intel-stage";
         const coords=new Map(), buckets=[[],[],[]];
-        nodes.forEach(n=>buckets[n.id==="n0"?0:edges.some(e=>e.from===n.id)?1:2].push(n));
+        // Keep the submitted name isolated without pushing the verified email pair off screen.
+        if(data.entity_type==="person" && documented){
+          for(const n of nodes){
+            if(n.kind==="target")continue;
+            buckets[edges.some(e=>e.to===n.id)?2:1].push(n);
+          }
+          buckets[1].push(...nodes.filter(n=>n.kind==="target"));
+        }else{
+          nodes.forEach(n=>buckets[n.id==="n0"?0:edges.some(e=>e.from===n.id)?1:2].push(n));
+        }
         const columns=buckets.filter(b=>b.length);
         const w=Math.max(1,columns.length)*192, h=Math.max(292,...columns.map(b=>b.length*80));
         columns.forEach((b,i)=>b.forEach((n,j)=>coords.set(n.id,[96+i*192,h*(j+.5)/b.length])));

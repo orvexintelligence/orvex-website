@@ -266,6 +266,14 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
       assert.doesNotMatch(await page.locator(panel).textContent(),/Gap/);
     }
     assert.doesNotMatch(report,/>Gap</);assert.match(report,/Documented · email_posture\.breach_exposure/);
+    const details=await page.locator("#intelDetails").textContent();
+    assert.match(details,/user@example.com/);
+    assert.match(details,/Documented/);
+    assert.doesNotMatch(details,/Fixture Person/);
+    assert.ok(await page.locator('#graph button[title="Documented"]').evaluate(button=>{
+      const b=button.getBoundingClientRect(),g=button.closest("#graph").getBoundingClientRect();
+      return b.left>=g.left && b.right<=g.right && b.top>=g.top && b.bottom<=g.bottom;
+    }),"Verified exposure outside graph at "+view);
     const threat=await page.locator("#intelThreat").textContent();
     assert.match(threat,/Documented · email_posture\.breach_exposure/);
     assert.match(threat,lang==="it"?/Unproven · Non verificato/:/Unproven · Unverified/);
