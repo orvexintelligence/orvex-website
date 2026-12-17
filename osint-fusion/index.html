@@ -1,13 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" hidden>
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://orvex-osint-fusion-api.onrender.com; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self' https://checkout.stripe.com">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>html[hidden] { display: none !important; }</style>
+    <script src="frame-guard.js"></script>
     <title>Orvex OSINT Fusion</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=135" />
+    <link rel="stylesheet" href="styles.css?v=138" />
   </head>
   <body>
     <canvas id="orvexGlobal3d" aria-hidden="true"></canvas>
@@ -57,7 +60,7 @@
       <section class="orbital-stage" aria-label="3D intelligence network">
         <canvas id="orvex3d"></canvas>
         <div class="stage-vignette"></div>
-        <div class="stage-live"><i></i><span>LIVE SIGNAL MAP</span></div>
+        <div class="stage-live"><i></i><span>ORBITAL VIEW</span></div>
         <div class="stage-copy">
           <p class="eyebrow"><i></i><span>PUBLIC-SOURCE RISK INTELLIGENCE</span></p>
           <h2><span class="line1">ORVEX</span><span class="line2">OSINT FUSION</span></h2>
@@ -108,8 +111,8 @@
           </div>
         </div>
         <div class="confidence">
-          <span>Confidence</span>
-          <strong id="confidenceValue">82%</strong>
+          <span>Source coverage</span>
+          <strong id="confidenceValue"></strong>
           <div class="meter"><i style="width: 82%"></i></div>
         </div>
       </section>
@@ -171,52 +174,44 @@
       <section class="kpi-grid">
         <article>
           <span>Live modules</span>
-          <strong id="liveModuleCount">3</strong>
-          <em id="liveModuleLabel">DNS / HTTP / RDAP</em>
+          <strong id="liveModuleCount"></strong>
+          <em id="liveModuleLabel"></em>
         </article>
         <article>
           <span>Linked signals</span>
-          <strong id="linkedCount">43</strong>
+          <strong id="linkedCount"></strong>
           <em>Updated per scan</em>
         </article>
         <article>
           <span>Risk score</span>
-          <div class="risk-orb" id="riskOrb" style="--risk: 74">
+          <div class="risk-orb" id="riskOrb" style="--risk: 0">
             <svg viewBox="0 0 120 120" aria-hidden="true">
               <circle class="risk-track" cx="60" cy="60" r="48"></circle>
               <circle class="risk-progress" cx="60" cy="60" r="48"></circle>
             </svg>
-            <strong id="riskScore">74</strong>
+            <strong id="riskScore"></strong>
           </div>
-          <em id="riskScoreLabel">Elevated</em>
+          <em id="riskScoreLabel"></em>
         </article>
         <article>
           <span>Sources checked</span>
-          <strong id="sourceCount">126</strong>
-          <em id="sourceLabel">All cited in PDF</em>
+          <strong id="sourceCount"></strong>
+          <em id="sourceLabel"></em>
         </article>
       </section>
 
-      <section class="workspace">
+      <section class="workspace" id="cases">
         <div class="main-column">
           <section class="panel dossier">
             <div class="panel-header">
               <div>
                 <p class="eyebrow">Current dossier</p>
-                <h2 id="dossierName">Helios Meridian Holdings</h2>
+                <h2 id="dossierName"></h2>
               </div>
               <span class="risk-pill" id="riskPill">Elevated risk</span>
             </div>
-            <p id="dossierSummary">
-              Cross-border holding company with indirect exposure to sanctioned jurisdictions, opaque beneficial ownership,
-              and multiple high-velocity domain registrations linked to procurement activity.
-            </p>
-            <div class="tags" id="tags">
-              <span>Beneficial ownership</span>
-              <span>Supply chain</span>
-              <span>Sanctions proximity</span>
-              <span>Domain cluster</span>
-            </div>
+            <p id="dossierSummary"></p>
+            <div class="tags" id="tags"></div>
           </section>
 
           <section class="panel graph-panel">
@@ -226,11 +221,28 @@
                 <h2>Entity network</h2>
               </div>
               <div class="segmented">
-                <button class="selected">Map</button>
-                <button>Table</button>
+                <button id="intelMap" class="selected">Map</button>
+                <button id="intelTable">Table</button>
               </div>
             </div>
-            <div class="graph" id="graph" aria-label="Entity relationship graph"></div>
+            <div class="intel-tools">
+              <select id="intelFilter" aria-label="Filter"></select>
+              <button id="intelOut" title="Zoom out">−</button>
+              <button id="intelReset" title="Reset zoom">1:1</button>
+              <button id="intelIn" title="Zoom in">+</button>
+            </div>
+            <p id="intelLegend"></p>
+            <div class="graph" id="graph" aria-label="Entity relationship graph" tabindex="0"></div>
+            <div id="intelDetails" aria-live="polite"></div>
+            <p id="intelGeo"></p>
+            <div class="intel-tools">
+              <button id="intelJson" title="Export JSON">JSON ↓</button>
+              <button id="intelCsv" title="Export CSV">CSV ↓</button>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-header"><h2>Threat Intelligence Center</h2></div>
+            <div id="intelThreat"></div>
           </section>
 
           <section class="panel">
@@ -293,56 +305,47 @@
         <div class="pricing-head">
           <p class="eyebrow">Commercial access</p>
           <h2>Plans for OSINT Fusion</h2>
-          <p>Start with domain risk reports, then scale into monitoring, team workflows, and API access.</p>
+          <p>One free scan, no registration required.</p>
+          <p>One-time payment. No automatic renewal or rollover.</p>
           <div class="billing-toggle" aria-label="Billing options">
             <button class="selected" data-billing="monthly">Monthly</button>
-            <button data-billing="annual">Annual - save 15%</button>
+            <button data-billing="annual">Annual - save 16.7%</button>
           </div>
         </div>
         <div class="pricing-grid">
           <article class="price-card">
             <span>Starter</span>
             <strong data-monthly="€29" data-annual="€290">€29</strong>
-            <em>/ analyst</em>
+            <em>once for 1 month</em>
             <p>For solo analysts and early validation.</p>
             <ul>
-              <li>Domain OSINT analysis</li>
-              <li>Risk score and AI memo</li>
+              <li>100 analyses per purchase month</li>
+              <li>Local briefing; AI analysis when available</li>
               <li>PDF export</li>
-              <li>One free live scan included</li>
             </ul>
             <button class="ghost-button activate-plan" data-plan="starter" type="button">Attiva</button>
           </article>
           <article class="price-card featured">
             <span>Pro</span>
-            <strong data-monthly="€79" data-annual="€790">€79</strong>
-            <em>/ month</em>
+            <strong data-monthly="€59" data-annual="€590">€59</strong>
+            <em>once for 1 month</em>
             <p>For teams that need supplier and domain due diligence.</p>
             <ul>
               <li>Everything in Starter</li>
-              <li>Priority report generation</li>
-              <li>Higher scan allowance</li>
-              <li>Brandable PDF reports</li>
+              <li>500 analyses per purchase month</li>
+              <li>PDF export</li>
             </ul>
             <button class="primary-button activate-plan" data-plan="pro" type="button">Attiva</button>
           </article>
-          <article class="price-card">
-            <span>Business</span>
-            <strong data-monthly="Custom" data-annual="Custom">Custom</strong>
-            <em>/ month</em>
-            <p>For security teams, compliance, and vendor risk workflows.</p>
-            <ul>
-              <li>Team dashboard</li>
-              <li>Domain Watch integration</li>
-              <li>API access roadmap</li>
-              <li>Custom onboarding</li>
-            </ul>
-            <a
-              class="ghost-button access-button"
-              href="mailto:contact@orvexintelligence.com?subject=Orvex%20OSINT%20Fusion%20Business%20Plan"
-            >Contattami</a>
-          </article>
         </div>
+        <p id="salesSuspended" role="status">Purchases temporarily suspended</p>
+        <section id="guestPlanSummary" aria-live="polite" hidden>
+          <h3 id="guestPlanName"></h3><p id="guestPlanUsage"></p>
+          <select id="packageChoice" hidden aria-label="Package"></select>
+          <button type="button" class="ghost-button" id="guestManage">Manage or cancel subscription</button>
+        </section>
+        <button type="button" class="ghost-button" id="restorePurchase">Restore purchased access</button>
+        <a id="portalLogin" hidden target="_blank" rel="noopener noreferrer">Stripe: billing portal</a>
         <p class="legal-note">
           OSINT Fusion provides lawful open-source intelligence and security posture analysis. It does not perform unauthorized access,
           exploitation, surveillance, or private-data collection.
@@ -377,7 +380,7 @@
             <div class="legal-card">
               <i>02</i>
               <strong><a href="legal/terms.html" target="_blank" rel="noopener">Terms and Conditions</a></strong>
-              <span id="legalTermsDesc">Defines subscription access, payment renewal, cancellation, acceptable use, service availability, report limitations, refunds, and liability limits.</span>
+              <span id="legalTermsDesc">Covers one-time packages, historical subscriptions, acceptable use, availability, report limitations and refunds.</span>
             </div>
             <div class="legal-card">
               <i>03</i>
@@ -396,8 +399,29 @@
 
     <div class="toast" id="toast">Report package prepared</div>
     <script src="public-config.js?v=4"></script>
-    <script src="app.js?v=181"></script>
-    <script type="module" src="global-scene.js?v=3"></script>
-    <script type="module" src="three-scene.js?v=29"></script>
+    <dialog id="guestAccessDialog" aria-labelledby="accessTitle">
+      <form method="dialog"><h2 id="accessTitle"></h2>
+        <p id="accessHint"></p>
+        <label for="accessCode">Recovery code</label>
+        <input id="accessCode" spellcheck="false" autocomplete="off" maxlength="64">
+        <button type="button" id="copyAccess">Copy</button>
+        <button type="button" id="downloadAccess">Download .txt</button>
+        <label id="saveControls"><input type="checkbox" id="codeSaved"><span id="savedLabel"></span></label>
+        <label><input type="checkbox" id="rememberAccess"><span id="rememberLabel"></span></label>
+        <button type="button" id="portalAccess"></button>
+        <button id="lostAccess" type="button" class="ghost-button" hidden></button>
+        <p id="supportFingerprint" style="overflow-wrap:anywhere;user-select:all" hidden></p>
+        <p id="accessError" role="status"></p>
+        <button type="button" class="primary-button" id="confirmAccess"></button>
+        <a id="secureCheckout" hidden target="_blank" rel="noopener noreferrer"></a>
+        <button class="ghost-button" value="cancel">Close</button>
+      </form>
+    </dialog>
+    <script src="guest-access.js?v=3"></script>
+    <script src="intelligence-core.js?v=3"></script>
+    <script src="intelligence-view.js?v=3"></script>
+    <script src="app.js?v=186"></script>
+    <script type="module" src="global-scene.js?v=5"></script>
+    <script type="module" src="orbital-loader.js?v=2"></script>
   </body>
 </html>
