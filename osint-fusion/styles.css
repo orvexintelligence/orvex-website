@@ -2366,6 +2366,9 @@ body:not(.has-live-report) :is(.confidence, .kpi-grid, .workspace) { display: no
 
 /* Evidence workspace */
 .graph-panel,.main-column,.workspace > * { min-width:0 }
+/* A wallet address has no break opportunity: wrap it in full instead of widening the page. */
+.main-column > *,.side-column > *,.dossier .panel-header > div { min-width:0 }
+#dossierName,#dossierSummary,#tags > *,#memo { min-width:0;overflow-wrap:anywhere }
 #graph { overflow:auto; cursor:grab; overscroll-behavior:contain }
 #graph::before,#graph::after { display:none }
 .intel-stage { position:relative; margin:auto; user-select:none }

@@ -586,6 +586,8 @@ async function parseBackendJson(response) {
 
 function readBackendError(payload, status) {
   if (!payload || typeof payload !== "object") return `Backend returned ${status}`;
+  if (typeof payload.detail === "string" && payload.detail.startsWith("Identity Review input is ambiguous"))
+    return fusionText("Nome ed email non sono distinguibili con certezza. Nessuna analisi consumata. Separa i campi con | e indica una sola email, ad esempio: Nome Cognome | nome@example.com", payload.detail);
   if (typeof payload.detail === "string") return payload.detail;
   if (Array.isArray(payload.detail)) return payload.detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
   if (payload.detail && typeof payload.detail === "object") return payload.detail.message || JSON.stringify(payload.detail);

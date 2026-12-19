@@ -65,10 +65,10 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
  const manifest={sha,dirty,time:new Date().toISOString(),node:process.version,browser:browser.version(),reports:[],viewports:[]};
  for (const [view,w,h] of [["desktop",1440,900],["mobile",390,844],["compact",375,812],["wide-mobile",414,896]]) {
   const page=await browser.newPage({viewport:{width:w,height:h}});
-  let checkoutEnabled=false,checkoutCalls=0,mode="current",pendingCode;
+  let checkoutEnabled=false,checkoutCalls=0,mode="current",pendingCode,ambiguous=false;
   const errors=[],violations=[];
   page.on("pageerror",e=>errors.push(e.message));
-  page.on("console",m=>{if(m.type()==="error"&&!m.text().includes("404 (Not Found)"))errors.push(m.text());});
+  page.on("console",m=>{if(m.type()==="error"&&!m.text().includes("404 (Not Found)")&&!(ambiguous&&m.text().includes("400 (Bad Request)")))errors.push(m.text());});
   await page.exposeFunction("recordCsp",kind=>violations.push(kind));
   await page.addInitScript(()=>document.addEventListener("securitypolicyviolation",e=>window.recordCsp(e.effectiveDirective)));
   await page.route("**/*",route=>{
@@ -81,6 +81,7 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
       const pro=route.request().headers()["x-fusion-access"]==="b".repeat(64);
       return json({plan:pro?"pro":"starter",usage:{kind:"package",used:1,remaining:pro?499:99,limit:pro?500:100,expires_at:pro?"2099-03-01T10:00:00Z":"2099-02-01T10:00:00Z"}});
     }
+    if(ambiguous&&u.pathname.endsWith("/analyze"))return route.fulfill({status:400,json:{detail:"Identity Review input is ambiguous. Separate the fields with |"}});
     if(u.pathname==="/favicon.ico")return route.fulfill({status:204});
     return route.continue();
   });
@@ -141,6 +142,42 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
       baselineMeanRGB=delta/(w*h*3); assert.ok(baselineMeanRGB<24,"Overall visual drift: "+baselineMeanRGB);
     }
   }
+  // N7: the full address must wrap, stay readable and be selectable at every size.
+  const address=fixtures.wallet.osint_data.wallet;
+  for(const lang of ["it","en"]){
+    const wallet=await page.evaluate(({data,lang,address})=>{
+      applyLanguage(lang);
+      renderSimpleReport(data.entity_value,{...data,summary:"Wallet "+address});
+      const fits=el=>{const b=el.getBoundingClientRect();return b.width>0&&b.left>=0&&b.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1;};
+      const panels=[...document.querySelectorAll(".panel,.risk-pill,#tags > *,#dnsResults *")].filter(el=>el.offsetWidth);
+      const read=["dossierName","dossierSummary","dnsResults","intelDetails","memo"].map(id=>{
+        const el=byId(id),selection=getSelection();
+        selection.selectAllChildren(el);const copied=selection.toString();selection.removeAllRanges();
+        return {id,fits:fits(el),full:copied.includes(address),size:parseFloat(getComputedStyle(el).fontSize)};
+      });
+      return {page:document.documentElement.scrollWidth,panels:panels.filter(el=>!fits(el)).map(el=>el.className),read};
+    },{data:fixtures.wallet,lang,address});
+    assert.ok(wallet.page<=w+1,"Wallet overflow "+view+" "+lang+": "+wallet.page);
+    assert.deepEqual(wallet.panels,[],"Wallet panels "+view);
+    for(const item of wallet.read)assert.ok(item.fits&&item.full&&item.size>=13,"Wallet address "+view+" "+JSON.stringify(item));
+    if(lang==="it")await page.locator(".dossier").screenshot({path:path.join(dir,view+"-wallet-address-it.png")});
+  }
+  await page.locator("#newCase").click();
+  // N1: an ambiguous identity asks for a correction and leaves the allowance alone.
+  ambiguous=true;
+  for(const lang of ["it","en"]){
+    const before=await page.evaluate(lang=>{applyLanguage(lang);byId("toast").textContent="";return JSON.stringify([state.serverUsage,Object.entries(localStorage).filter(([k])=>!k.startsWith("ORVEX_LEGAL")).sort()]);},lang);
+    await page.locator("#entityType").selectOption({label:"Identity Review"});
+    await page.locator("#entityInput").fill("Mario a@example.com b@example.com");
+    await page.locator("#lawfulUseConsent").check();await page.locator("#runSearch").click();
+    await page.waitForFunction(text=>byId("toast").textContent.includes(text),lang==="it"?"Nessuna analisi consumata":"ambiguous");
+    assert.ok(!await page.locator("body.has-live-report").count());
+    assert.equal(await page.evaluate(()=>JSON.stringify([state.serverUsage,Object.entries(localStorage).filter(([k])=>!k.startsWith("ORVEX_LEGAL")).sort()])),before,"Allowance changed "+view);
+    const toast=await page.locator("#toast").boundingBox();
+    assert.ok(toast.x>=0&&toast.x+toast.width<=w+1,"Toast outside "+view);
+    if(lang==="it")await page.screenshot({path:path.join(dir,view+"-identity-correction-it.png")});
+  }
+  ambiguous=false;
   manifest.viewports.push({view,w,h,first,second,baselineMeanRGB});
   if(view==="desktop"||view==="mobile"){
    mode="legacy";await page.locator('[data-plan="starter"]').click();
