@@ -1,5 +1,6 @@
 const IS_LOCAL_FRONTEND = ["127.0.0.1", "localhost"].includes(window.location.hostname);
 const DEFAULT_PUBLIC_API_BASE_URL = "https://orvex-osint-fusion-api.onrender.com";
+const trustedFragments = new WeakMap();
 
 function safeSavedApiBaseUrl() {
   let saved = "";
@@ -33,24 +34,59 @@ const SESSION_LOCATION_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/ses
 const LEGAL_ACCEPT_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/legal/accept`;
 const BILLING_CHECKOUT_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/billing/checkout`;
 const BILLING_PORTAL_ENDPOINT = `${API_BASE_URL.replace(/\/$/, "")}/api/v1/billing/portal`;
-const STRIPE_PAYMENT_LINKS = {
-  starter: {
-    monthly: "https://buy.stripe.com/9B628r3wXgXo7xI69qbEA09",
-    annual: "https://buy.stripe.com/14A7sL5F58qSdW669qbEA0a"
-  },
-  pro: {
-    monthly: "https://buy.stripe.com/aFa7sLgjJePg5pAgO4bEA0b",
-    annual: "https://buy.stripe.com/14A9AT9Vl9uWcS255mbEA0c"
-  }
-};
 const FREE_ANALYSIS_LIMIT = 1;
 const PASSWORD_RESET_COOLDOWN_SECONDS = 60;
 const FREE_ANALYSIS_COUNT_KEY = "ORVEX_FREE_ANALYSIS_COUNT";
 const LAST_ANALYSIS_KEY = "ORVEX_LAST_ANALYSIS_REPORT";
 const CLIENT_ID_KEY = "ORVEX_CLIENT_ID";
 const LEGAL_ACCEPTANCE_KEY = "ORVEX_LEGAL_ACCEPTED_2026_06_19";
-const DEBUG_ENABLED = new URLSearchParams(window.location.search).get("debug") === "1";
+const DEBUG_ENABLED = false;
 const BASE_TO_IT = {
+  "Open-source signals, turned into risk intelligence.": "Segnali pubblici, trasformati in intelligence del rischio.",
+  "Domains, emails, companies, wallets and identities, with every finding tied to the source that proves it.":
+    "Domini, email, aziende, wallet e identità: ogni riscontro è collegato alla fonte che lo dimostra.",
+  "Identity": "Identità",
+  "Dossier": "Dossier",
+  "Dossier sections": "Sezioni del dossier",
+  "Packages": "Pacchetti",
+  "Package": "Pacchetto",
+  "Primary": "Principale",
+  "Sections": "Sezioni",
+  "Language selector": "Scelta della lingua",
+  "Restore access": "Recupera accesso",
+  "Official domain": "Dominio ufficiale",
+  "EU VAT number": "Partita IVA UE",
+  "Lawful OSINT use only": "Solo uso OSINT lecito",
+  "Required before analysis": "Necessario prima dell'analisi",
+  "I accept": "Accetto",
+  "and": "e",
+  "Privacy": "Privacy",
+  "Terms": "Termini",
+  "Acceptable Use": "Uso accettabile",
+  "Contacting the service": "Connessione al servizio",
+  "Reading public sources": "Lettura delle fonti pubbliche",
+  "Preparing the briefing": "Preparazione del briefing",
+  "Dossier ready": "Dossier pronto",
+  "Dated events": "Eventi datati",
+  "Memo": "Memo",
+  "Risk": "Rischio",
+  "Evidence map": "Mappa delle evidenze",
+  "Timeline": "Linea del tempo",
+  "Source status": "Stato delle fonti",
+  "Needs human review before any decision.": "Richiede revisione umana prima di ogni decisione.",
+  "Choose how much intelligence you need.": "Scegli quanta intelligence ti serve.",
+  "analyses per monthly period": "analisi per ogni periodo mensile",
+  "12 months, save 16.7%": "12 mesi, risparmi il 16,7%",
+  "Lawful OSINT only": "Solo OSINT lecito",
+  "Lawful use": "Uso lecito",
+  "One free scan, no registration required.": "Una scansione gratuita, senza registrazione obbligatoria.",
+  "Scope and terms agreed by quotation": "Ambito e condizioni definiti su preventivo",
+  "Purchases temporarily suspended": "Acquisti temporaneamente sospesi",
+  "Manage or cancel subscription": "Gestisci o disdici abbonamento",
+  "Restore purchased access": "Recupera accesso acquistato",
+  "Source coverage": "Copertura delle fonti",
+  "ORBITAL VIEW": "VISTA ORBITALE",
+  "On request": "Su preventivo",
   "Orvex Intelligence Platform": "Piattaforma Orvex Intelligence",
   "OSINT Fusion for domain risk intelligence": "OSINT Fusion per intelligence sul rischio domini",
   "ORVEX INTELLIGENCE ENGINE": "MOTORE ORVEX INTELLIGENCE",
@@ -62,13 +98,13 @@ const BASE_TO_IT = {
   "Global risk intelligence": "Intelligence globale del rischio",
   "Operational intelligence": "Intelligence operativa",
   "Turn public signals into defensible domain, identity, company, and wallet risk decisions.":
-    "Trasforma i segnali pubblici in valutazioni documentate del rischio per domini, identita, aziende e wallet.",
+    "Trasforma i segnali pubblici in valutazioni documentate del rischio per domini, identità, aziende e wallet.",
   "Transform fragmented public data into explainable risk intelligence for domains, identities, companies, and digital assets.":
-    "Trasforma dati pubblici frammentati in intelligence del rischio spiegabile per domini, identita, aziende e asset digitali.",
+    "Trasforma dati pubblici frammentati in intelligence del rischio spiegabile per domini, identità, aziende e asset digitali.",
   "Correlate public signals across domains, identities, companies, and digital assets with explainable risk scoring and audit-ready reports.":
-    "Correli segnali pubblici su domini, identita, aziende e asset digitali con punteggi di rischio spiegabili e report pronti per audit.",
+    "Correli segnali pubblici su domini, identità, aziende e asset digitali con punteggi di rischio spiegabili e report pronti per audit.",
   "Transform open-source signals into executive-grade risk intelligence for domains, identities, companies, and wallets with defensible scoring and evidence-ready reports.":
-    "Trasforma segnali open-source in intelligence del rischio di livello executive per domini, identita, aziende e wallet, con scoring difendibile e report pronti come evidenza.",
+    "Trasforma segnali open-source in intelligence del rischio di livello executive per domini, identità, aziende e wallet, con scoring difendibile e report pronti come evidenza.",
   "SOURCES": "FONTI",
   "Live OSINT": "OSINT live",
   "OUTPUT": "RISULTATO",
@@ -76,22 +112,21 @@ const BASE_TO_IT = {
   "CONTROL": "CONTROLLO",
   "Audit ready": "Pronto audit",
   "LIVE SIGNAL MAP": "MAPPA SEGNALI LIVE",
-  "Session location": "Localita sessione",
-  "Session locality verified": "Localita sessione verificata",
+  "Session location": "Località sessione",
+  "Session locality verified": "Località sessione verificata",
   "Unavailable": "Non disponibile",
   "Local network": "Rete locale",
   "Approximate city and country from the connection IP. No GPS tracking.":
-    "Citta e Paese approssimativi ricavati dall'IP di connessione. Nessun tracciamento GPS.",
-  "Entity lookup": "Ricerca entita",
+    "Città e Paese approssimativi ricavati dall'IP di connessione. Nessun tracciamento GPS.",
+  "Entity lookup": "Ricerca entità",
   "Company": "Azienda",
   "Email - Identity Shield": "Email - Identity Shield",
   "Wallet": "Wallet",
   "Identity Review": "Identity Review",
-  "Run analysis": "Analizza",
-  "Run Analysis": "Analizza",
+  "Run analysis": "Avvia analisi",
   "Stop": "Stop",
   "System status:": "Stato sistema:",
-  "Confidence": "Affidabilita",
+  "Confidence": "Affidabilità",
   "Diagnostic trace": "Traccia diagnostica",
   "Analysis response": "Risposta analisi",
   "Endpoint": "Endpoint",
@@ -99,6 +134,9 @@ const BASE_TO_IT = {
   "JS Error": "Errore JS",
   "Export PDF": "Esporta PDF",
   "Request access": "Richiedi accesso",
+  "100 analyses per monthly period": "100 analisi per ogni periodo mensile",
+  "500 analyses per monthly period": "500 analisi per ogni periodo mensile",
+  "One-time payment. No automatic renewal or rollover.": "Pagamento unico. Nessun rinnovo automatico o cumulo delle analisi.",
   "Sign in": "Accedi",
   "Sign in / Create account": "Accedi / Crea account",
   "Create new account": "Crea nuovo account",
@@ -148,7 +186,7 @@ const BASE_TO_IT = {
   "Sources checked": "Fonti controllate",
   "Current dossier": "Dossier corrente",
   "Relationship graph": "Grafo relazioni",
-  "Entity network": "Rete entita",
+  "Entity network": "Rete entità",
   "Analyst timeline": "Timeline analista",
   "Signals and events": "Segnali ed eventi",
   "Risk model": "Modello rischio",
@@ -163,18 +201,16 @@ const BASE_TO_IT = {
   "Plans for OSINT Fusion": "Piani per OSINT Fusion",
   "Start with domain risk reports, then scale into monitoring, team workflows, and API access.":
     "Parti dai report rischio dominio, poi scala verso monitoraggio, workflow team e accesso API.",
-  "Monthly": "Mensile",
-  "Annual - save 15%": "Annuale - risparmia 15%",
+  "1 month": "1 mese",
+  "12 months - save 16.7%": "12 mesi - risparmi il 16,7%",
   "For solo analysts and early validation.": "Per analisti singoli e prime validazioni.",
   "Domain OSINT analysis": "Analisi OSINT domini",
-  "Risk score and AI memo": "Risk score e memo AI",
-  "PDF export": "Export PDF",
+  "Local briefing; AI analysis when available": "Briefing locale; elaborazione AI se disponibile",
+  "PDF export": "Esportazione PDF",
   "Saved case history": "Storico casi salvato",
   "For teams that need supplier and domain due diligence.": "Per team che fanno due diligence su fornitori e domini.",
   "Everything in Starter": "Tutto in Starter",
-  "Priority report generation": "Generazione report prioritaria",
   "Saved cases with Supabase": "Casi salvati con Supabase",
-  "Brandable PDF reports": "Report PDF brandizzabili",
   "For security teams, compliance, and vendor risk workflows.":
     "Per security team, compliance e workflow vendor risk.",
   "Team dashboard": "Dashboard team",
@@ -185,15 +221,40 @@ const BASE_TO_IT = {
   "Contact me": "Contattami",
   "Custom": "Su richiesta",
   "/ analyst": "/ analista",
-  "/ month": "/ mese",
-  "/ year": "/ anno",
+  "One-time payment · 1 month of access": "Pagamento unico · accesso per 1 mese",
+  "One-time payment · 12 months of access": "Pagamento unico · accesso per 12 mesi",
+  "Recovery code": "Codice di recupero",
+  "Close": "Chiudi",
+  "Domain": "Dominio",
+  "Legal OK": "Uso lecito",
+  "Required before analysis: lawful OSINT use only. By checking Legal OK you accept Privacy Policy, Terms, and Acceptable Use Policy.":
+    "Necessario prima dell'analisi: solo uso OSINT lecito. Selezionando Uso lecito accetti Privacy Policy, Termini e Acceptable Use Policy.",
+  "Source coverage": "Copertura delle fonti",
+  "Updated per scan": "Aggiornati a ogni analisi",
+  "Threat Intelligence Center": "Centro Threat Intelligence",
+  "Entity type": "Tipo di entità",
+  "Official company domain": "Dominio ufficiale dell'azienda",
+  "Company VAT number": "Partita IVA dell'azienda",
+  "Entity relationship graph": "Grafo delle relazioni",
+  "Billing options": "Durata del pacchetto",
+  "Filter": "Filtra",
+  "Zoom out": "Riduci",
+  "Zoom in": "Ingrandisci",
+  "Reset zoom": "Ripristina zoom",
+  "Export JSON": "Esporta JSON",
+  "Export CSV": "Esporta CSV",
+  "Company name": "Nome dell'azienda",
+  "official-domain.com": "dominio-ufficiale.it",
+  "e.g. IT12345678901": "es. IT12345678901",
+  "name@company.com": "nome@azienda.it",
+  "Name | email@domain.com | domain.com | public link": "Nome | email@dominio.it | dominio.it | link pubblico",
   "Run an analysis to populate DNS records.": "Avvia un'analisi per popolare i record DNS.",
   "Run an analysis to inspect HTTP security headers.": "Avvia un'analisi per ispezionare gli header HTTP.",
   "Run an analysis to inspect RDAP registration data.": "Avvia un'analisi per ispezionare i dati RDAP.",
   "Run an analysis to populate saved investigations.": "Avvia un'analisi per popolare le indagini salvate.",
   "Report package prepared": "Pacchetto report preparato",
   "Backend response received": "Risposta backend ricevuta",
-  "Entity rendered": "Entita renderizzata",
+  "Entity rendered": "Entità renderizzata",
   "Risk findings": "Finding di rischio",
   "Source capture": "Acquisizione fonti",
   "Model review": "Revisione modello",
@@ -208,9 +269,9 @@ const BASE_TO_IT = {
   "Legal protection": "Protezione legale",
   "Lawful OSINT operating terms": "Condizioni operative OSINT lecite",
   "Orvex OSINT Fusion is provided for lawful cybersecurity, supplier due diligence, fraud-risk review, compliance support, and defensive intelligence workflows only. Reports are analytical outputs from public sources and third-party providers; they are not legal proof, private investigation reports, surveillance services, or automated decisions.":
-    "Orvex OSINT Fusion e fornito solo per cybersecurity lecita, due diligence fornitori, revisione rischio frode, supporto compliance e workflow di intelligence difensiva. I report sono output analitici da fonti pubbliche e provider terzi; non sono prove legali, investigazioni private, servizi di sorveglianza o decisioni automatizzate.",
+    "Orvex OSINT Fusion è fornito solo per cybersecurity lecita, due diligence fornitori, revisione rischio frode, supporto compliance e workflow di intelligence difensiva. I report sono output analitici da fonti pubbliche e provider terzi; non sono prove legali, investigazioni private, servizi di sorveglianza o decisioni automatizzate.",
   "Orvex OSINT Fusion is provided for lawful cybersecurity, supplier due diligence, fraud-risk review, compliance support, and defensive intelligence workflows only. Reports are analytical outputs from public sources and third-party providers; they are not legal proof, private investigation reports, surveillance services, automated decisions, legal advice, credit decisions, employment screening, or a substitute for human verification. Users are responsible for having a lawful basis, authorization, and compliance with applicable privacy, data-protection, cybersecurity, and platform-use laws before running any analysis.":
-    "Orvex OSINT Fusion e fornito solo per cybersecurity lecita, due diligence fornitori, revisione rischio frode, supporto compliance e workflow di intelligence difensiva. I report sono output analitici da fonti pubbliche e provider terzi; non sono prove legali, investigazioni private, servizi di sorveglianza, decisioni automatizzate, consulenza legale, decisioni creditizie, screening lavorativo o sostituti della verifica umana. Gli utenti sono responsabili di avere una base giuridica, autorizzazione e conformita alle leggi applicabili su privacy, protezione dati, cybersecurity e uso delle piattaforme prima di avviare analisi.",
+    "Orvex OSINT Fusion è fornito solo per cybersecurity lecita, due diligence fornitori, revisione rischio frode, supporto compliance e workflow di intelligence difensiva. I report sono output analitici da fonti pubbliche e provider terzi; non sono prove legali, investigazioni private, servizi di sorveglianza, decisioni automatizzate, consulenza legale, decisioni creditizie, screening lavorativo o sostituti della verifica umana. Gli utenti sono responsabili di avere una base giuridica, autorizzazione e conformità alle leggi applicabili su privacy, protezione dati, cybersecurity e uso delle piattaforme prima di avviare analisi.",
   "Privacy Policy": "Privacy Policy",
   "Explains account data, audit logs, IP addresses, reports, payment processors, retention, and user rights.":
     "Spiega dati account, audit log, indirizzi IP, report, processori di pagamento, conservazione e diritti utente.",
@@ -218,9 +279,9 @@ const BASE_TO_IT = {
     "Spiega dati account, audit log, indirizzi IP, report OSINT, provider terzi, processori di pagamento, conservazione, controlli di sicurezza e diritti privacy degli utenti.",
   "Terms and Conditions": "Termini e condizioni",
   "Defines subscription access, acceptable use, limitations, refunds, service availability, and liability limits.":
-    "Definisce accesso abbonamento, uso accettabile, limiti, rimborsi, disponibilita servizio e limiti di responsabilita.",
+    "Definisce accesso abbonamento, uso accettabile, limiti, rimborsi, disponibilità servizio e limiti di responsabilità.",
   "Defines subscription access, payment renewal, cancellation, acceptable use, service availability, report limitations, refunds, and liability limits.":
-    "Definisce accesso all'abbonamento, rinnovo pagamenti, cancellazione, uso accettabile, disponibilita del servizio, limiti dei report, rimborsi e limiti di responsabilita.",
+    "Definisce accesso all'abbonamento, rinnovo pagamenti, cancellazione, uso accettabile, disponibilità del servizio, limiti dei report, rimborsi e limiti di responsabilità.",
   "Acceptable Use Policy": "Acceptable Use Policy",
   "Prohibits stalking, doxxing, harassment, unauthorized access, exploitation, illegal profiling, and misuse of personal data.":
     "Vieta stalking, doxxing, molestie, accessi non autorizzati, exploit, profilazione illecita e abuso di dati personali.",
@@ -235,42 +296,42 @@ const BASE_TO_IT = {
 };
 const I18N = {
   en: {
-    runAnalysis: "Run Analysis",
+    runAnalysis: "Run analysis",
     analyzing: "Analyzing...",
     activate: "Activate",
     contactMe: "Contact me",
-    annual: "Annual pricing selected",
-    monthly: "Monthly pricing selected",
-    year: "/ year",
-    month: "/ month",
+    annual: "12-month package selected",
+    monthly: "1-month package selected",
+    year: "One-time payment · 12 months of access",
+    month: "One-time payment · 1 month of access",
     invalidDomain: "Enter a valid domain before running analysis",
-    reportRendered: "Report rendered from backend response",
-    newCase: "Ready for a new domain analysis",
+    reportRendered: "Dossier ready",
+    newCase: "Ready for a new analysis",
     stripeMissing: "Stripe payment link is not configured yet for this plan.",
     stripeOpening: "Opening secure Stripe checkout",
     noActiveAnalysis: "No active analysis to stop",
     stopped: "Analysis stopped. You can start a new search.",
     trialUsed: "Free analysis used",
-    trialLimit: "Free scan used. Choose a monthly or annual Starter/Pro plan to continue."
+    trialLimit: "Free scan used. Choose a 1-month or 12-month Starter or Pro package to continue."
   },
   it: {
-    runAnalysis: "Analizza",
+    runAnalysis: "Avvia analisi",
     analyzing: "Analisi in corso...",
     activate: "Attiva",
     contactMe: "Contattami",
-    annual: "Prezzo annuale selezionato",
-    monthly: "Prezzo mensile selezionato",
-    year: "/ anno",
-    month: "/ mese",
+    annual: "Pacchetto da 12 mesi selezionato",
+    monthly: "Pacchetto da 1 mese selezionato",
+    year: "Pagamento unico · accesso per 12 mesi",
+    month: "Pagamento unico · accesso per 1 mese",
     invalidDomain: "Inserisci un dominio valido prima di avviare l'analisi",
-    reportRendered: "Report generato dalla risposta del backend",
-    newCase: "Pronto per una nuova analisi dominio",
-    stripeMissing: "Il link di pagamento Stripe non e ancora configurato per questo piano.",
+    reportRendered: "Dossier pronto",
+    newCase: "Pronto per una nuova analisi",
+    stripeMissing: "Il link di pagamento Stripe non è ancora configurato per questo piano.",
     stripeOpening: "Apro il checkout sicuro Stripe",
     noActiveAnalysis: "Nessuna analisi attiva da fermare",
     stopped: "Analisi fermata. Puoi avviare una nuova ricerca.",
     trialUsed: "Analisi gratuita usata",
-    trialLimit: "Analisi gratuita usata. Scegli un piano Starter/Pro mensile o annuale per continuare."
+    trialLimit: "Analisi gratuita usata. Scegli un pacchetto Starter o Pro da 1 o 12 mesi per continuare."
   }
 };
 let currentLanguage = localStorage.getItem("ORVEX_LANG") || "en";
@@ -279,134 +340,15 @@ function t(key) {
   return I18N[currentLanguage]?.[key] || I18N.en[key] || key;
 }
 
-const cases = [
-  {
-    name: "orvexintelligence.com",
-    type: "Domain",
-    confidence: 82,
-    risk: 42,
-    linked: 31,
-    riskLabel: "Moderate risk",
-    summary:
-      "Public-facing intelligence domain selected for live OSINT due-diligence analysis through the Orvex FastAPI backend.",
-    tags: ["Domain intelligence", "Live backend", "Due diligence", "Public OSINT"],
-    nodes: [
-      ["orvexintelligence.com", "Domain", 50, 48, "core"],
-      ["DNS records", "Source", 28, 28, ""],
-      ["Certificate logs", "Source", 72, 26, ""],
-      ["Brand surface", "Signal", 24, 68, ""],
-      ["Risk briefing", "AI report", 68, 68, "warning"],
-      ["Audit trail", "Compliance", 51, 82, ""]
-    ],
-    edges: [
-      [0, 1],
-      [0, 2],
-      [0, 3],
-      [0, 4],
-      [3, 5],
-      [4, 2]
-    ],
-    indicators: [
-      ["Domain posture", 48, ""],
-      ["Public footprint", 54, ""],
-      ["Source readiness", 76, "high"],
-      ["Report confidence", 82, ""]
-    ],
-    timeline: [
-      ["LIVE", "Backend endpoint armed", "Run Analysis will call POST /api/v1/analyze and persist audit/report records in Supabase."],
-      ["QUEUE", "OpenAI briefing", "The backend requests a JSON risk briefing and returns risk_score plus summary."],
-      ["LOG", "Compliance event", "The request IP is captured from X-Forwarded-For and stored in audit_logs."]
-    ],
-    memo:
-      "Awaiting live analysis. Enter a domain and run the backend pipeline to generate an intelligence memo, update risk score, save the report, and create an audit trail."
-  },
-  {
-    name: "arclight-systems.io",
-    type: "Domain",
-    confidence: 76,
-    risk: 61,
-    linked: 27,
-    riskLabel: "Moderate risk",
-    summary:
-      "Technology domain with fast-changing infrastructure, overlapping DNS patterns, and possible impersonation risk against defense-adjacent suppliers.",
-    tags: ["DNS", "Brand impersonation", "Infrastructure", "Supplier risk"],
-    nodes: [
-      ["arclight-systems.io", "Domain", 48, 50, "core"],
-      ["198.51.100.42", "Host", 24, 32, ""],
-      ["mail-arclight.com", "Domain", 70, 30, "warning"],
-      ["ArcLight Systems LLC", "Company", 26, 70, ""],
-      ["TLS cert cluster", "Certificate", 70, 70, ""]
-    ],
-    edges: [
-      [0, 1],
-      [0, 2],
-      [0, 3],
-      [2, 4],
-      [1, 4]
-    ],
-    indicators: [
-      ["Infrastructure volatility", 78, "high"],
-      ["Brand similarity", 69, "high"],
-      ["Mail security posture", 48, ""],
-      ["Source reliability", 76, ""]
-    ],
-    timeline: [
-      ["2026-06-01", "MX records changed", "Mail routing moved to a provider commonly seen in short-lived campaigns."],
-      ["2026-05-25", "Certificate issued", "Certificate transparency logs show a related domain with similar naming."],
-      ["2026-05-20", "Supplier mention", "Public procurement pages reference a similarly named legitimate supplier."]
-    ],
-    memo:
-      "The domain should be treated as a monitoring priority. Signals do not confirm malicious activity, but infrastructure behavior and naming overlap justify brand-protection review and supplier outreach."
-  },
-  {
-    name: "helios-meridian.example",
-    type: "Domain",
-    confidence: 82,
-    risk: 74,
-    linked: 43,
-    riskLabel: "Elevated risk",
-    summary:
-      "Demo domain representing a cross-border holding company with opaque beneficial ownership and procurement-linked infrastructure.",
-    tags: ["Beneficial ownership", "Supply chain", "Sanctions proximity", "Domain cluster"],
-    nodes: [
-      ["helios-meridian.example", "Domain", 50, 48, "core"],
-      ["Vatrax Logistics", "Vendor", 28, 28, "warning"],
-      ["meridian-procure.net", "Domain", 72, 26, ""],
-      ["Northline Trust", "Beneficial owner", 24, 68, ""],
-      ["Wallet 0x8A...19F", "Crypto", 68, 68, "warning"],
-      ["Port registry file", "Public record", 51, 82, ""]
-    ],
-    edges: [
-      [0, 1],
-      [0, 2],
-      [0, 3],
-      [0, 4],
-      [3, 5],
-      [4, 2]
-    ],
-    indicators: [
-      ["Ownership opacity", 86, "critical"],
-      ["Sanctions proximity", 71, "high"],
-      ["Procurement anomaly", 64, "high"],
-      ["Source reliability", 82, ""]
-    ],
-    timeline: [
-      ["2026-05-29", "Domain cluster appeared", "Three procurement-themed domains registered through the same privacy-protected registrar within 22 minutes."],
-      ["2026-05-18", "Beneficial owner mismatch", "Corporate registry filings list a trust structure that conflicts with vendor onboarding documents."],
-      ["2026-04-30", "Wallet exposure identified", "A linked wallet received funds from an address marked by commercial risk feeds as mixer-adjacent."]
-    ],
-    memo:
-      "Assessment indicates elevated counterparty risk. The strongest signals are ownership opacity, domain behavior consistent with front-office setup, and indirect exposure to high-risk financial rails."
-  }
-];
-
 const state = {
-  case: cases[0],
   analyzing: false,
   lastReportId: null,
   lastCaseId: null,
   progressTimer: null,
   progressValue: 0,
+  progressLabel: "Standby",
+  lastReport: null,
+  toastTimer: null,
   activeController: null,
   lastAnalysis: null,
   authUser: null,
@@ -454,8 +396,9 @@ function getClientId() {
   return clientId;
 }
 
+// Consent is given by hand on every visit: it is never remembered or ticked for the visitor.
 function legalAccepted() {
-  return localStorage.getItem(LEGAL_ACCEPTANCE_KEY) === "true" || byId("lawfulUseConsent")?.checked === true;
+  return byId("lawfulUseConsent")?.checked === true;
 }
 
 async function authHeaders(extra = {}) {
@@ -478,12 +421,6 @@ function riskLabel(score) {
   return "Low risk";
 }
 
-function riskTone(score) {
-  if (score >= 80) return "high";
-  if (score >= 60) return "elevated";
-  return "";
-}
-
 function normalizeDomain(value) {
   return value.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0].split("?")[0];
 }
@@ -502,14 +439,19 @@ function currentEntityInputValue(entityType = selectedEntityType()) {
 
   const companyName = mainValue.trim();
   const companyDomain = byId("companyDomainInput")?.value?.trim() || "";
-  const companyVat = normalizeVatInput(byId("companyVatInput")?.value?.trim() || "");
+  const vatField = byId("companyVatInput")?.value?.trim() || "";
+  const companyVat = normalizeVatInput(vatField);
+  if (vatField && !/^[A-Z]{2}(?=[A-Z0-9]*[0-9])[A-Z0-9]{8,12}$/.test(companyVat)) return "";
+  if (companyDomain && !/^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,63}(?:\/[^\s|]*)?$/i.test(companyDomain)) return "";
   return [companyName, companyDomain, companyVat].filter(Boolean).join(" | ");
 }
 
 function normalizeVatInput(value) {
-  const cleaned = value.replace(/[^a-z0-9]/gi, "").toUpperCase();
-  if (/^\d{11}$/.test(cleaned)) return `IT${cleaned}`;
-  return cleaned;
+  const cleaned = value.trim().toUpperCase();
+  if (!/^[A-Z0-9 -]*$/.test(cleaned)) return "";
+  const compact = cleaned.replace(/[ -]/g, "");
+  if (/^\d{11}$/.test(compact)) return `IT${compact}`;
+  return compact;
 }
 
 function normalizeEntityValue(value, entityType) {
@@ -532,7 +474,7 @@ function isValidEntity(value, entityType) {
 }
 
 function entityValidationMessage(entityType) {
-  if (entityType === "company") return "Enter a company name or official domain before running analysis";
+  if (entityType === "company") return fusionText("Controlla nome, dominio e partita IVA nei rispettivi campi.","Check the company name, domain and VAT number in their respective fields.");
   if (entityType === "wallet") return "Enter a valid EVM wallet address before running analysis";
   if (entityType === "person") return "Enter a name, email, domain, or public link for Identity Review";
   return entityType === "email"
@@ -540,100 +482,27 @@ function entityValidationMessage(entityType) {
     : t("invalidDomain");
 }
 
-function render() {
-  const c = state.case;
-  byId("entityType").value = (c.type || "domain").toLowerCase();
-  byId("confidenceValue").textContent = `${c.confidence}%`;
-  document.querySelector(".meter i").style.width = `${c.confidence}%`;
-  byId("linkedCount").textContent = c.linked;
-  renderRiskScore(c.risk);
-  byId("dossierName").textContent = c.name;
-  byId("riskPill").textContent = c.riskLabel;
-  byId("dossierSummary").textContent = c.summary;
-  byId("tags").innerHTML = c.tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
-  renderGraph(c);
-  renderIndicators(c);
-  renderTimeline(c);
-  renderMemo(c);
-  renderAudit(c);
-  byId("apiTarget").textContent = API_BASE_URL.replace(/^https?:\/\//, "");
-}
-
 function renderRiskScore(score) {
-  const orb = byId("riskOrb");
-  byId("riskScore").textContent = score;
-  orb.style.setProperty("--risk", score);
-  orb.classList.toggle("elevated", score >= 60 && score < 80);
-  orb.classList.toggle("high", score >= 80);
+  const value = Number.isInteger(score) ? Math.max(0, Math.min(100, score)) : null;
+  byId("riskScore").textContent = value ?? "n/a";
+  byId("riskOrb").className = "dial " + (value === null ? "unknown" : value >= 80 ? "high" : value >= 60 ? "elevated" : value >= 35 ? "moderate" : "low");
+  const from = 0.75 * Math.PI, span = 1.5 * Math.PI;
+  const at = (angle, radius) => `${(100 + radius * Math.cos(angle)).toFixed(2)} ${(100 + radius * Math.sin(angle)).toFixed(2)}`;
+  const arc = (end, kind) => `<path class="${kind}" d="M${at(from, 78)}A78 78 0 ${end - from > Math.PI ? 1 : 0} 1 ${at(end, 78)}"/>`;
+  let ticks = "";
+  for (let i = 0; i <= 50; i += 1) {
+    const angle = from + span * i / 50;
+    ticks += `<path class="tick${value !== null && i * 2 <= value ? " on" : ""}" d="M${at(angle, 97)}L${at(angle, i % 10 ? 92 : 88)}"/>`;
+  }
+  const end = from + span * (value || 0) / 100;
+  byId("riskDial").innerHTML = `<svg viewBox="0 0 200 200">${ticks}${arc(from + span, "rail")}${value ? arc(end, "glow") + arc(end, "level") : ""}</svg>`;
 }
 
-function renderGraph(c) {
-  const graph = byId("graph");
-  graph.innerHTML = "";
-  c.edges.forEach(([a, b]) => {
-    const from = c.nodes[a];
-    const to = c.nodes[b];
-    const dx = to[2] - from[2];
-    const dy = to[3] - from[3];
-    const edge = document.createElement("div");
-    edge.className = "edge";
-    edge.style.left = `${from[2]}%`;
-    edge.style.top = `${from[3]}%`;
-    edge.style.width = `${Math.sqrt(dx * dx + dy * dy)}%`;
-    edge.style.transform = `rotate(${Math.atan2(dy, dx) * (180 / Math.PI)}deg)`;
-    graph.appendChild(edge);
-  });
-  c.nodes.forEach(([name, type, x, y, tone]) => {
-    const node = document.createElement("div");
-    node.className = `node ${tone}`;
-    node.style.left = `${x}%`;
-    node.style.top = `${y}%`;
-    node.innerHTML = `<strong>${escapeHtml(name)}</strong><span>${escapeHtml(type)}</span>`;
-    graph.appendChild(node);
-  });
-}
-
-function renderIndicators(c) {
-  byId("indicators").innerHTML = c.indicators
-    .map(
-      ([label, value, tone]) => `
-        <div class="indicator">
-          <div class="indicator-row"><span>${escapeHtml(label)}</span><span>${value}/100</span></div>
-          <div class="bar ${tone}"><i style="width:${value}%"></i></div>
-        </div>
-      `
-    )
-    .join("");
-}
-
-function renderTimeline(c) {
-  byId("timeline").innerHTML = c.timeline
-    .map(
-      ([date, title, body]) => `
-        <article class="event">
-          <time>${escapeHtml(date)}</time>
-          <div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(body)}</p></div>
-        </article>
-      `
-    )
-    .join("");
-}
-
-function renderMemo(c) {
-  byId("memo").innerHTML = `
-    <p><strong>SUBJECT:</strong> ${escapeHtml(c.name)}</p>
-    <p><strong>CONFIDENCE:</strong> ${c.confidence}% based on cited public records, commercial risk signals, and analyst review.</p>
-    <p><strong>BRIEFING:</strong> ${escapeHtml(c.memo)}</p>
-  `;
-}
-
-function renderAudit(c) {
-  const auditItems = [
-    ["Source capture", "Public records and risk-feed references indexed"],
-    ["Model review", `${c.riskLabel} assigned with analyst override available`],
-    ["Report draft", state.lastReportId ? `Report ${state.lastReportId} saved to Supabase` : "Briefing memo generated with source citations pending"]
-  ];
-  byId("audit").innerHTML = auditItems.map(([title, body]) => `<li><strong>${escapeHtml(title)}</strong>${escapeHtml(body)}</li>`).join("");
+// The search, the running scan and the dossier share one planet: the stage tells it which moment this is.
+function showStage(name) {
+  if (document.body.dataset.state === name) return;
+  document.body.dataset.state = name;
+  window.dispatchEvent(new Event("fusion-stage"));
 }
 
 function setAnalysisState(active) {
@@ -647,7 +516,6 @@ function setAnalysisState(active) {
   }
   document.querySelector(".memo")?.classList.toggle("updating", active);
   document.querySelector(".dossier")?.classList.toggle("updating", active);
-  document.querySelector(".risk-panel")?.classList.toggle("updating", active);
   try {
     window.dispatchEvent(new CustomEvent("orvex-analysis-state", { detail: { active } }));
   } catch (error) {
@@ -657,6 +525,7 @@ function setAnalysisState(active) {
 
 function forceResetLoading() {
   state.analyzing = false;
+  showStage("home");
   document.body.classList.remove("analysis-active");
   const runButton = byId("runSearch");
   if (runButton) {
@@ -666,7 +535,6 @@ function forceResetLoading() {
   }
   document.querySelector(".memo")?.classList.remove("updating");
   document.querySelector(".dossier")?.classList.remove("updating");
-  document.querySelector(".risk-panel")?.classList.remove("updating");
   try {
     window.dispatchEvent(new CustomEvent("orvex-analysis-state", { detail: { active: false } }));
   } catch (error) {
@@ -683,21 +551,18 @@ function startProgress() {
 
   state.progressTimer = window.setInterval(() => {
     const current = state.progressValue;
-    let next = current;
-    let label = "Collecting OSINT data";
+    let next = 90;
+    let label = "Awaiting backend response";
 
     if (current < 25) {
       next = current + 4;
       label = "Contacting backend";
     } else if (current < 68) {
       next = current + 2;
-      label = "DNS / HTTP / RDAP collection";
+      label = "Reading public sources";
     } else if (current < 90) {
       next = current + 1;
       label = "Generating intelligence briefing";
-    } else {
-      next = 90;
-      label = "Awaiting backend response";
     }
 
     updateProgress(next, label);
@@ -705,8 +570,9 @@ function startProgress() {
 }
 
 function completeProgress() {
+  // Stop the estimate first: a late tick would pull the finished bar back to 90%.
+  stopProgress(true);
   updateProgress(100, "Report ready");
-  window.setTimeout(() => stopProgress(true), 900);
 }
 
 function stopProgress(keepComplete) {
@@ -724,12 +590,18 @@ function stopProgress(keepComplete) {
 
 function updateProgress(value, label) {
   state.progressValue = Math.max(0, Math.min(100, Math.round(value)));
-  const bar = byId("progressBar");
   const percent = byId("progressPercent");
+  const sign = document.createElement("span");
+  sign.textContent = "%";
+  percent.replaceChildren(String(state.progressValue), sign);
   const labelEl = byId("progressLabel");
-  if (bar) bar.style.width = `${state.progressValue}%`;
-  if (percent) percent.textContent = `${state.progressValue}%`;
-  if (labelEl) labelEl.textContent = label;
+  if (labelEl.textContent !== uiText(label)) labelEl.textContent = uiText(label);
+  const step = state.progressValue >= 100 ? 4 : state.progressValue >= 68 ? 2 : state.progressValue >= 25 ? 1 : 0;
+  [...byId("progressSteps").children].forEach((item, index) => {
+    item.className = index < step ? "done" : index === step ? "now" : "";
+  });
+  state.progressLabel = label;
+  byId("analysisProgress")?.classList.toggle("done", state.progressValue === 100);
 }
 
 function setStopButton(active) {
@@ -767,78 +639,6 @@ function stopActiveAnalysis() {
   showToast(t("stopped"));
 }
 
-function revealResults() {
-  [".memo", ".dossier", ".risk-panel"].forEach((selector) => {
-    const el = document.querySelector(selector);
-    if (!el) return;
-    el.classList.remove("updating", "revealed");
-    void el.offsetWidth;
-    el.classList.add("revealed");
-  });
-}
-
-async function runBackendAnalysis() {
-  if (state.analyzing) return;
-  const domain = normalizeDomain(byId("entityInput").value);
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
-    showToast("Enter a valid domain before running analysis", "error");
-    if (DEBUG_ENABLED) {
-      byId("apiStatus").classList.add("error");
-      byId("apiTarget").textContent = "invalid domain";
-    }
-    return;
-  }
-
-  setAnalysisState(true);
-  const loadingWatchdog = window.setTimeout(() => {
-    if (state.analyzing) {
-      console.warn("Orvex analysis watchdog reset loading state");
-      forceResetLoading();
-      showToast("Analysis timeout: loading state reset", "error");
-    }
-  }, 90000);
-  showToast("Orvex analysis pipeline started");
-  if (DEBUG_ENABLED) {
-    byId("apiStatus").classList.remove("error");
-    byId("apiTarget").textContent = "operational";
-  }
-
-  try {
-    const response = await fetch(ANALYZE_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(
-        state.lastCaseId
-          ? { entity_value: domain, case_id: state.lastCaseId }
-          : { entity_value: domain }
-      )
-    });
-
-    const data = await parseBackendJson(response);
-    if (DEBUG_ENABLED) console.log("Analyze response", data);
-
-    if (!response.ok) {
-      throw new Error(readBackendError(data, response.status));
-    }
-
-    const normalized = normalizeBackendPayload(domain, data);
-    applyBackendReport(domain, normalized);
-    showToast("Live intelligence report generated");
-  } catch (error) {
-    console.error("Orvex analysis failed:", error);
-    showToast(`Analysis failed: ${error.message}`, "error");
-    if (DEBUG_ENABLED) {
-      byId("apiStatus").classList.add("error");
-      byId("apiTarget").textContent = error.name === "SyntaxError" ? "invalid JSON response" : "request rejected";
-    }
-  } finally {
-    window.clearTimeout(loadingWatchdog);
-    forceResetLoading();
-  }
-}
-
 async function parseBackendJson(response) {
   const rawText = await response.text();
   if (!rawText.trim()) {
@@ -848,7 +648,7 @@ async function parseBackendJson(response) {
   try {
     return JSON.parse(rawText);
   } catch (error) {
-    showToast("Analysis failed: backend returned invalid JSON", "error");
+    showToast(fusionText("Analisi non riuscita: risposta non valida", "Analysis failed: invalid response"), "error");
     if (DEBUG_ENABLED) {
       byId("apiStatus").classList.add("error");
       byId("apiTarget").textContent = "invalid JSON response";
@@ -859,6 +659,14 @@ async function parseBackendJson(response) {
 
 function readBackendError(payload, status) {
   if (!payload || typeof payload !== "object") return `Backend returned ${status}`;
+  if (typeof payload.detail === "string" && payload.detail.startsWith("Identity Review input is ambiguous"))
+    return fusionText("Nome ed email non sono distinguibili con certezza. Nessuna analisi consumata. Separa i campi con | e indica una sola email, ad esempio: Nome Cognome | nome@example.com", payload.detail);
+  const allowance = {
+    "Analysis allowance reached": ["Analisi disponibili esaurite per questo periodo.", "No analyses left for this period."],
+    "Package not currently valid": ["Pacchetto scaduto. Non ci sono rinnovi automatici.", "Package expired. There is no automatic renewal."],
+    "Entitlement suspended": ["Accesso sospeso. Contatta l’assistenza.", "Access suspended. Contact support."]
+  }[payload.detail];
+  if (allowance) return fusionText(...allowance);
   if (typeof payload.detail === "string") return payload.detail;
   if (Array.isArray(payload.detail)) return payload.detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
   if (payload.detail && typeof payload.detail === "object") return payload.detail.message || JSON.stringify(payload.detail);
@@ -867,100 +675,19 @@ function readBackendError(payload, status) {
   return `Backend returned ${status}`;
 }
 
-function normalizeBackendPayload(domain, payload) {
-  const source = payload && typeof payload === "object" ? payload : {};
-  const osintData = source.osint_data || source.osint || source.content_json?.osint || {};
-  const riskFromOsint = osintData?.risk?.risk_score;
-  const rawScore = source.risk_score ?? source.riskScore ?? source.score ?? riskFromOsint ?? 0;
-  const riskScore = Number.isFinite(Number(rawScore)) ? Math.max(0, Math.min(100, Math.round(Number(rawScore)))) : 0;
-  const summary =
-    source.summary ||
-    source.ai_summary ||
-    source.aiSummary ||
-    source.content_json?.summary ||
-    "Backend completed the analysis but did not return a briefing summary.";
-
-  return {
-    entity_value: source.entity_value || source.domain || osintData.domain || domain,
-    case_id: source.case_id || source.caseId || null,
-    report_id: source.report_id || source.reportId || null,
-    risk_score: riskScore,
-    summary,
-    osint_data: osintData,
-    sources_cited: source.sources_cited || source.sourcesCited || osintData.sources_cited || [],
-    indicators: source.indicators || osintData.risk?.findings || []
-  };
-}
-
-function applyBackendReport(domain, payload) {
-  const score = Number.isFinite(Number(payload.risk_score)) ? Number(payload.risk_score) : 0;
-  const osintData = payload.osint_data || {};
-  const modules = osintData.modules || {};
-  const findings = Array.isArray(payload.indicators) ? payload.indicators : [];
-  const dnsOk = modules.dns?.ok ? 92 : 35;
-  const httpOk = modules.http?.ok ? 88 : 30;
-  const rdapOk = modules.rdap?.ok ? 84 : 35;
-  state.lastReportId = payload.report_id || null;
-  state.lastCaseId = payload.case_id || state.lastCaseId;
-  state.case = {
-    ...state.case,
-    name: payload.entity_value || domain,
-    type: "Domain",
-    risk: score,
-    confidence: Math.max(58, Math.min(94, 100 - Math.abs(score - 55))),
-    riskLabel: riskLabel(score),
-    summary: payload.summary || "Backend completed the analysis without a summary field.",
-    tags: ["Live analysis", "OpenAI briefing", "Supabase audit", "Domain due diligence"],
-    indicators: [
-      ["Domain risk score", score, riskTone(score)],
-      ["DNS collection", dnsOk, dnsOk < 50 ? "high" : ""],
-      ["HTTP/S posture", httpOk, httpOk < 50 ? "high" : ""],
-      ["RDAP coverage", rdapOk, rdapOk < 50 ? "high" : ""],
-      ["Report persistence", payload.report_id ? 88 : 45, payload.report_id ? "" : "high"],
-    ],
-    timeline: [
-      [new Date().toISOString().slice(0, 10), "Live analysis completed", "FastAPI returned a risk score and briefing summary for the submitted domain."],
-      ["SUPABASE", "Report persisted", payload.report_id ? `Report ID ${payload.report_id} saved in intelligence_reports.` : "Report persistence did not return an ID."],
-      ["OSINT", "Sources collected", `Sources: ${(payload.sources_cited || ["DNS", "RDAP", "HTTP headers"]).join(", ")}.`],
-      ["FINDINGS", "Deterministic indicators", findings.length ? findings.slice(0, 3).join("; ") : "No deterministic indicators returned."]
-    ],
-    memo: payload.summary || "No briefing summary returned."
-  };
-  render();
-  revealResults();
-}
-
-document.addEventListener("orvex-debug-report", (event) => {
-  applyBackendReport(event.detail.domain, event.detail.payload);
-});
-
-function maybeRunMockSuccess() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get("mock") !== "success") return;
-  window.setTimeout(() => {
-    applyBackendReport("orvexintelligence.com", {
-      entity_value: "orvexintelligence.com",
-      case_id: "11111111-1111-4111-8111-111111111111",
-      report_id: "22222222-2222-4222-8222-222222222222",
-      risk_score: 67,
-      summary:
-        "Preliminary OSINT assessment indicates elevated exposure. Public domain posture requires DNS, certificate transparency, sanctions proximity, vendor footprint, and brand impersonation review before operational trust is assigned."
-    });
-  }, 600);
-}
-
 async function handleCheckoutReturn() {
   const params = new URLSearchParams(window.location.search);
   const checkout = params.get("checkout");
   if (!checkout) return;
 
   if (checkout === "cancelled") {
-    showToast("Checkout cancelled. You can choose a plan when ready.", "error");
+    showToast(fusionText("Pagamento annullato. Nessun addebito. Puoi scegliere un pacchetto quando vuoi.","Checkout cancelled. No charge was made. You can choose a package when ready."), "error");
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   if (checkout === "success") {
-    showToast("Payment completed. Orvex will activate or follow up on your access.");
+    showToast(fusionText("Torna alla scheda originale o scegli Recupera accesso con il codice salvato.","Return to the original tab or restore access with your saved code."));
+    fusionAccessDialog();
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -970,27 +697,33 @@ async function handleCheckoutReturn() {
   window.history.replaceState({}, "", nextUrl);
 }
 
-function findCase() {
-  const input = byId("entityInput").value.trim().toLowerCase();
-  const selected = cases.find((item) => item.name.toLowerCase().includes(input) || input.includes(item.name.toLowerCase()));
-  state.case = selected || cases[Math.floor(Math.random() * cases.length)];
-  state.lastCaseId = null;
-  state.lastReportId = null;
-  render();
-  showToast(selected ? "Dossier refreshed" : "Demo entity matched to nearest profile");
-}
-
 function showToast(message, type = "info") {
   const toast = byId("toast");
-  toast.textContent = message;
+  toast.textContent = uiText(message);
   toast.classList.toggle("error", type === "error");
   toast.classList.add("show");
-  window.setTimeout(() => toast.classList.remove("show"), type === "error" ? 4200 : 2200);
+  // An earlier notice must not close this one, and a long text stays long enough to be read.
+  window.clearTimeout(state.toastTimer);
+  state.toastTimer = window.setTimeout(() => toast.classList.remove("show"),
+    Math.min(8000, Math.max(type === "error" ? 4200 : 2200, toast.textContent.length * 55)));
+}
+
+const IT_TO_BASE = Object.fromEntries(Object.entries(BASE_TO_IT).map(([en, it]) => [it, en]));
+const textSources = new WeakMap();
+
+// Each text remembers its English source, so two English texts may share one Italian wording.
+function staticText(owner, slot, value, lang) {
+  const current = value.trim().replace(/\s+/g, " ");
+  const known = textSources.get(owner)?.[slot];
+  const english = known && [known, BASE_TO_IT[known]].includes(current) ? known
+    : Object.hasOwn(BASE_TO_IT, current) ? current : IT_TO_BASE[current];
+  if (!english) return null;
+  textSources.set(owner, { ...textSources.get(owner), [slot]: english });
+  const wanted = lang === "it" ? BASE_TO_IT[english] : english;
+  return wanted === current ? null : wanted;
 }
 
 function translateStaticText(lang) {
-  const reverseMap = Object.fromEntries(Object.entries(BASE_TO_IT).map(([en, it]) => [it, en]));
-  const textMap = lang === "it" ? BASE_TO_IT : reverseMap;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement;
@@ -1004,10 +737,19 @@ function translateStaticText(lang) {
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach((node) => {
-    const current = node.nodeValue.trim();
-    if (!textMap[current]) return;
-    node.nodeValue = node.nodeValue.replace(current, textMap[current]);
+    const translated = staticText(node, "text", node.nodeValue, lang);
+    if (translated) node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), () => translated);
   });
+  translateAttributes(lang);
+}
+
+function translateAttributes(lang) {
+  for (const name of ["title", "aria-label", "placeholder"]) {
+    document.querySelectorAll(`[${name}]`).forEach((element) => {
+      const translated = staticText(element, name, element.getAttribute(name), lang);
+      if (translated) element.setAttribute(name, translated);
+    });
+  }
 }
 
 function updateLegalCopy(lang) {
@@ -1022,7 +764,7 @@ function updateLegalCopy(lang) {
       legalPrivacyDesc:
         "Explains account data, audit logs, IP addresses, OSINT reports, third-party providers, payment processors, retention, security controls, and user privacy rights.",
       legalTermsDesc:
-        "Defines subscription access, payment renewal, cancellation, acceptable use, service availability, report limitations, refunds, and liability limits.",
+        "Covers one-time packages, historical subscriptions, acceptable use, availability, report limitations and refunds.",
       legalUseDesc:
         "Prohibits stalking, doxxing, harassment, unauthorized access, exploitation, credential abuse, unlawful profiling, surveillance, and misuse of personal data.",
       legalDisclaimerDesc:
@@ -1038,7 +780,7 @@ function updateLegalCopy(lang) {
       legalPrivacyDesc:
         "Spiega dati account, audit log, indirizzi IP, report OSINT, provider terzi, processori di pagamento, conservazione, controlli di sicurezza e diritti privacy degli utenti.",
       legalTermsDesc:
-        "Definisce accesso all'abbonamento, rinnovo pagamenti, cancellazione, uso accettabile, disponibilita del servizio, limiti dei report, rimborsi e limiti di responsabilita.",
+        "Descrive pacchetti a pagamento unico, abbonamenti storici, uso consentito, disponibilità, limiti dei report e rimborsi.",
       legalUseDesc:
         "Vieta stalking, doxxing, molestie, accessi non autorizzati, exploit, abuso di credenziali, profilazione illecita, sorveglianza e uso improprio di dati personali.",
       legalDisclaimerDesc:
@@ -1064,18 +806,24 @@ function applyLanguage(lang) {
 
   document.querySelectorAll(".language-switch button").forEach((button) => {
     button.classList.toggle("selected", button.dataset.lang === currentLanguage);
+    button.setAttribute("aria-pressed", button.dataset.lang === currentLanguage);
   });
   document.querySelectorAll(".activate-plan").forEach((button) => {
-    button.textContent = t("activate");
-  });
-  document.querySelectorAll(".price-card .access-button").forEach((button) => {
-    button.textContent = t("contactMe");
+    button.textContent = `${t("activate")} ${button.dataset.plan === "pro" ? "Pro" : "Starter"}`;
   });
   const runButton = byId("runSearch");
   if (runButton && !state.analyzing) runButton.textContent = t("runAnalysis");
   const selectedBilling = document.querySelector(".billing-toggle .selected")?.dataset.billing || "monthly";
   updateBilling(selectedBilling, false);
   if (byId("authModal")) setAuthMode(state.authMode);
+  updateProgress(state.progressValue, state.progressLabel);
+  if (state.lastAnalysis && state.lastReport) {
+    const { generatedAt } = state.lastAnalysis;
+    renderSimpleReport(state.lastReport.inputDomain, state.lastReport.data);
+    state.lastAnalysis.generatedAt = generatedAt;
+  } else if (state.lastAnalysis) intelView.render(state.lastAnalysis.osintData);
+  if (state.accountData && fusionCode()) renderAccountStatus(state.accountData);
+  window.dispatchEvent(new Event("fusion-language"));
 }
 
 function setupLanguageSwitch() {
@@ -1085,17 +833,15 @@ function setupLanguageSwitch() {
 }
 
 async function openStripeCheckout(plan) {
-  const billing = document.querySelector(".billing-toggle .selected")?.dataset.billing || "monthly";
-  const url = STRIPE_PAYMENT_LINKS[plan]?.[billing];
-  if (!url) {
-    showToast(t("stripeMissing"), "error");
+  if (!(await fusionSalesAvailable())) {
+    showToast(currentLanguage === "it" ? "Acquisti temporaneamente sospesi" : "Purchases temporarily suspended", "error");
     return;
   }
-  showToast(t("stripeOpening"));
-  window.open(url, "_blank", "noopener,noreferrer");
+  fusionAccessDialog(plan);
 }
 
 async function openBillingManagement() {
+  if (fusionAccessHeader()["x-fusion-access"]) return fusionGuestPortal();
   const plan = state.accountData?.plan || "free";
   if (plan === "free" || !state.accountData?.subscription) {
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1111,6 +857,7 @@ async function openBillingManagement() {
     if (!response.ok || !data.url) {
       throw new Error(data?.detail || "Billing management is unavailable.");
     }
+    if (new URL(data.url).origin !== "https://billing.stripe.com") throw new Error("Invalid portal");
     window.open(data.url, "_blank", "noopener,noreferrer");
   } catch (error) {
     showToast(`Billing error: ${error.message}`, "error");
@@ -1121,6 +868,8 @@ function setupStripeButtons() {
   document.querySelectorAll(".activate-plan").forEach((button) => {
     button.addEventListener("click", () => openStripeCheckout(button.dataset.plan || ""));
   });
+  byId("restoreTop").addEventListener("click", () => fusionAccessDialog());
+  byId("quotaChip").addEventListener("click", () => byId("guestPlanSummary").scrollIntoView({ behavior: "smooth", block: "center" }));
 }
 
 async function refreshAccountStatus() {
@@ -1132,9 +881,10 @@ async function refreshAccountStatus() {
 
   try {
     const response = await fetch(ME_ENDPOINT, {
+      redirect: "error",
       method: "GET",
       cache: "no-store",
-      headers: await authHeaders()
+      headers: await authHeaders(fusionAccessHeader())
     });
     if (response.ok) {
       const data = await response.json();
@@ -1179,7 +929,7 @@ function renderSessionLocation(data = null, authenticated = false) {
   if (accountLocation) accountLocation.textContent = label;
   if (accountLocationNote) {
     accountLocationNote.textContent = currentLanguage === "it"
-      ? "Citta e Paese approssimativi ricavati dall'IP di connessione. Nessun tracciamento GPS."
+      ? "Città e Paese approssimativi ricavati dall'IP di connessione. Nessun tracciamento GPS."
       : "Approximate city and country from the connection IP. No GPS tracking.";
   }
 }
@@ -1203,6 +953,21 @@ async function refreshSessionLocation(authenticated = Boolean(state.authUser)) {
 }
 
 function renderAccountStatus(data = {}) {
+  const guestPaid=Boolean(fusionCode() && ["pro","starter"].includes(data.plan));
+  byId("guestPlanSummary").hidden=!guestPaid;
+  byId("quotaChip").hidden=!guestPaid;
+  byId("restoreTop").hidden=guestPaid;
+  if (guestPaid) {
+    const {used,limit,remaining}=data.usage||{};
+    byId("quotaChip").textContent=(data.plan==="pro"?"Pro":"Starter")+" · "+(remaining??"-")+fusionText(" residue"," left");
+    byId("guestPlanBar").style.width=(limit>0?Math.min(100,100*used/limit):0)+"%";
+    byId("guestPlanName").textContent="OSINT Fusion "+data.plan.charAt(0).toUpperCase()+data.plan.slice(1);
+    byId("guestPlanUsage").textContent=fusionText("Analisi utilizzate: ","Analyses used: ")+(data.usage?.used ?? "-")+" / "+(data.usage?.limit ?? "-")+
+      fusionText(" · Residue: "," · Remaining: ")+(data.usage?.remaining??"-")+
+      (data.usage?.expires_at?fusionText(" · Scadenza: "," · Expires: ")+new Date(data.usage.expires_at).toLocaleString(currentLanguage,{dateStyle:"medium",timeStyle:"short"}):"");
+    byId("guestManage").hidden=data.usage?.kind==="package";
+    drawPackageChoice();
+  }
   const status = byId("authStatus");
   const signIn = byId("signInButton");
   const createTop = byId("createAccountTopButton");
@@ -1260,6 +1025,14 @@ function renderAccountStatus(data = {}) {
     accountNextBilling.textContent = subscription?.current_period_end
       ? `Renews or ends ${new Date(subscription.current_period_end).toLocaleDateString()}`
       : "Choose Starter or Pro to activate paid access.";
+  }
+  if (!authenticated && ["starter","pro"].includes(plan) && fusionCode()) {
+    if (accountCreateButton) accountCreateButton.hidden=true;
+    if (accountManagePlan) accountManagePlan.textContent=fusionText("Gestisci abbonamento","Manage subscription");
+    if (accountState) accountState.textContent=fusionText("Accesso con codice, senza account.","Code-based access, no account required.");
+    if (accountSubscription) accountSubscription.textContent=plan;
+    if (accountNextBilling) accountNextBilling.textContent=fusionText("Consulta le fatture nel portale Stripe.","View invoices in the Stripe portal.");
+    return;
   }
   if (accountCreateButton) {
     accountCreateButton.textContent = authenticated ? "Account connected" : "Create new account";
@@ -1621,11 +1394,9 @@ function setupAuthControls() {
       refreshAccountStatus();
     });
   }
-  byId("lawfulUseConsent")?.addEventListener("change", (event) => {
-    if (event.target.checked) localStorage.setItem(LEGAL_ACCEPTANCE_KEY, "true");
-    else localStorage.removeItem(LEGAL_ACCEPTANCE_KEY);
-  });
-  if (legalAccepted() && byId("lawfulUseConsent")) byId("lawfulUseConsent").checked = true;
+  localStorage.removeItem(LEGAL_ACCEPTANCE_KEY); // Earlier versions remembered it.
+  byId("lawfulUseConsent").checked = false;
+  byId("lawfulUseConsent").addEventListener("change", () => byId("legalGuard").classList.remove("needed"));
   refreshAccountStatus();
 }
 
@@ -1652,15 +1423,6 @@ async function persistLegalAcceptance() {
   if (state.authUser && data.persistence === "pending_schema") {
     throw new Error("Legal acceptance could not be stored. Please contact support.");
   }
-  localStorage.setItem(LEGAL_ACCEPTANCE_KEY, "true");
-}
-
-function requestAccess() {
-  const subject = encodeURIComponent("Request access to Orvex OSINT Fusion");
-  const body = encodeURIComponent(
-    "Hello Orvex Intelligence,\n\nI would like to request access to Orvex OSINT Fusion.\n\nUse case:\nCompany:\nPlan of interest:\n\n"
-  );
-  window.location.href = `mailto:contact@orvexintelligence.com?subject=${subject}&body=${body}`;
 }
 
 function updateBilling(mode, notify = true) {
@@ -1679,6 +1441,7 @@ function getFreeAnalysisCount() {
 }
 
 function hasReachedFreeAnalysisLimit() {
+  if (fusionCode()) return false; // The backend verifies entitlement and quota.
   const plan = state.serverUsage?.plan || null;
   if (plan && !["free", "local"].includes(plan)) return false;
   return getFreeAnalysisCount() >= FREE_ANALYSIS_LIMIT;
@@ -1690,31 +1453,6 @@ function recordFreeAnalysis(responseData = null) {
   const nextCount = getFreeAnalysisCount() + 1;
   localStorage.setItem(FREE_ANALYSIS_COUNT_KEY, String(nextCount));
   return nextCount;
-}
-
-function saveLastAnalysisReport(report) {
-  if (!report) return;
-  try {
-    localStorage.setItem(LAST_ANALYSIS_KEY, JSON.stringify(report));
-  } catch {
-    // Large raw OSINT payloads can exceed browser storage. PDF export still works in-session.
-  }
-}
-
-function restoreLastAnalysisReport() {
-  if (state.lastAnalysis) return state.lastAnalysis;
-  try {
-    const raw = localStorage.getItem(LAST_ANALYSIS_KEY);
-    if (!raw) return null;
-    const report = JSON.parse(raw);
-    if (!report?.entityValue || !Number.isFinite(Number(report?.riskScore))) return null;
-    state.lastAnalysis = report;
-    updatePdfExportButtons(true);
-    return report;
-  } catch {
-    localStorage.removeItem(LAST_ANALYSIS_KEY);
-    return null;
-  }
 }
 
 function showUpgradeRequired() {
@@ -1736,7 +1474,7 @@ setupSimpleAnalyzeButton();
 setupLanguageSwitch();
 setupStripeButtons();
 setupAuthControls();
-restoreLastAnalysisReport();
+// Reports are session-scoped. Never persist new reports in local storage.
 byId("debugPanel")?.toggleAttribute("hidden", !DEBUG_ENABLED);
 byId("apiStatus")?.toggleAttribute("hidden", !DEBUG_ENABLED);
 byId("stopAnalysis")?.addEventListener("click", stopActiveAnalysis);
@@ -1749,6 +1487,20 @@ byId("companyDomainInput")?.addEventListener("keydown", (event) => {
 byId("companyVatInput")?.addEventListener("keydown", (event) => {
   if (event.key === "Enter") simpleAnalyze();
 });
+// The field and the running scan name what is being looked up.
+const SOURCE_STEPS = {
+  domain: ["Lettura di DNS, HTTP/S e RDAP", "Reading DNS, HTTP/S and RDAP"],
+  email: ["Lettura di DNS email, HTTPS e violazioni note", "Reading mail DNS, HTTPS and known breaches"],
+  company: ["Lettura di VIES, registro e dominio", "Reading VIES, registry and domain"],
+  wallet: ["Lettura dell'attività on-chain", "Reading on-chain activity"],
+  person: ["Lettura dei riferimenti forniti", "Reading the references provided"]
+};
+function nameEntityField(entityType = selectedEntityType()) {
+  const names = { domain: ["Dominio", "Domain"], email: ["Email", "Email"], company: ["Azienda", "Company"], wallet: ["Wallet", "Wallet"], person: ["Identità", "Identity"] };
+  byId("entityLabel").textContent = fusionText(...names[entityType]);
+  byId("progressSources").textContent = fusionText(...SOURCE_STEPS[entityType]);
+}
+window.addEventListener("fusion-language", () => nameEntityField());
 byId("entityType")?.addEventListener("change", () => {
   const input = byId("entityInput");
   const companyDomainInput = byId("companyDomainInput");
@@ -1756,6 +1508,7 @@ byId("entityType")?.addEventListener("change", () => {
   const row = input?.closest(".input-row");
   if (!input) return;
   const entityType = selectedEntityType();
+  nameEntityField(entityType);
   row?.classList.toggle("company-mode", entityType === "company");
   if (companyDomainInput) companyDomainInput.hidden = entityType !== "company";
   if (companyVatInput) companyVatInput.hidden = entityType !== "company";
@@ -1765,8 +1518,8 @@ byId("entityType")?.addEventListener("change", () => {
     input.placeholder = "name@company.com";
   } else if (entityType === "company") {
     const parts = input.value.split("|").map((item) => item.trim()).filter(Boolean);
-    const currentDomain = input.value.includes(".") ? normalizeDomain(input.value) : "";
-    input.value = parts[0] && !parts[0].includes(".") ? parts[0] : "";
+    const currentDomain = parts.length===1 && /^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,63}(?:\/\S*)?$/i.test(parts[0]) ? normalizeDomain(parts[0]) : "";
+    input.value = currentDomain ? "" : parts[0] || "";
     input.placeholder = "Company name";
     if (companyDomainInput) {
       companyDomainInput.value = parts[1] || currentDomain || "";
@@ -1774,7 +1527,7 @@ byId("entityType")?.addEventListener("change", () => {
     }
     if (companyVatInput) {
       companyVatInput.value = parts[2] || "";
-      companyVatInput.placeholder = "VAT / P.IVA es. IT12345678901";
+      companyVatInput.placeholder = "e.g. IT12345678901";
     }
   } else if (entityType === "wallet") {
     if (companyDomainInput) companyDomainInput.value = "";
@@ -1792,45 +1545,55 @@ byId("entityType")?.addEventListener("change", () => {
     input.value = input.value.includes("@") || !input.value.includes(".") ? "" : input.value;
     input.placeholder = "example.com";
   }
+  translateAttributes(currentLanguage);
 });
 setupPdfExportButtons();
 byId("refreshCases")?.addEventListener("click", loadCaseHistory);
 byId("newCase").addEventListener("click", () => {
   byId("entityInput").value = "";
-  byId("entityInput").focus();
   state.lastCaseId = null;
   state.lastReportId = null;
   state.lastAnalysis = null;
+  state.lastReport = null;
+  stopProgress(false);
+  intelView.clear();
+  sessionStorage.removeItem(LAST_ANALYSIS_KEY);
+  document.body.classList.remove("has-live-report");
   updatePdfExportButtons(false);
+  byId("analyze").scrollIntoView({ block: "start" });
+  byId("entityInput").focus({ preventScroll: true });
   showToast(t("newCase"));
 });
 
-document.querySelectorAll(".nav-item").forEach((item) => {
+document.querySelectorAll(".nav-item, .nav-home").forEach((item) => {
   item.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach((button) => button.classList.remove("active"));
-    item.classList.add("active");
-    const target = document.getElementById(item.dataset.target || "");
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    const wanted = item.dataset.target || "analyze";
+    // The dossier and its sources exist only after an analysis.
+    const empty = ["cases", "sources"].includes(wanted) && !document.body.classList.contains("has-live-report");
+    if (empty) {
+      byId("entityInput").focus({ preventScroll: true });
+      showToast(fusionText("Avvia un'analisi per aprire il dossier.", "Run an analysis to open the dossier."));
     }
+    if (wanted === "sources" && !empty) document.querySelector('[data-tab="sources"]').click();
+    document.getElementById(empty ? "analyze" : wanted).scrollIntoView({ behavior: "smooth", block: "start" });
   });
-});
-
-document.querySelectorAll(".access-button").forEach((button) => {
-  button.addEventListener("click", requestAccess);
 });
 
 document.querySelectorAll(".billing-toggle button").forEach((button) => {
   button.addEventListener("click", () => {
-    document.querySelectorAll(".billing-toggle button").forEach((item) => item.classList.remove("selected"));
-    button.classList.add("selected");
+    document.querySelectorAll(".billing-toggle button").forEach((item) => {
+      item.classList.toggle("selected", item === button);
+      item.setAttribute("aria-pressed", item === button);
+    });
     updateBilling(button.dataset.billing || "monthly");
   });
 });
 
-render();
-maybeRunMockSuccess();
 applyLanguage(currentLanguage);
+try {
+  const saved = JSON.parse(sessionStorage.getItem(LAST_ANALYSIS_KEY));
+  if (saved?.osint_data) renderSimpleReport(saved.entity_value,saved);
+} catch { /* An incomplete session cannot restore a report. */ }
 handleCheckoutReturn();
 loadCaseHistory();
 
@@ -1847,6 +1610,7 @@ function setupSimpleAnalyzeButton() {
 }
 
 async function simpleAnalyze() {
+  if (state.analyzing) return;
   const button = byId("runSearch");
   const endpoint = ANALYZE_ENDPOINT;
   const entityType = selectedEntityType();
@@ -1885,7 +1649,10 @@ async function simpleAnalyze() {
     await persistLegalAcceptance();
   } catch (legalError) {
     showToast(legalError.message, "error");
-    byId("legalGuard")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!legalAccepted()) {
+      byId("legalGuard").classList.add("needed");
+      byId("lawfulUseConsent").focus();
+    }
     return;
   }
 
@@ -1896,6 +1663,8 @@ async function simpleAnalyze() {
   }
   state.analyzing = true;
   document.body.classList.add("analysis-active");
+  window.scrollTo({ top: 0, behavior: "instant" });
+  showStage("scan");
   setStopButton(true);
   startProgress();
 
@@ -1906,7 +1675,10 @@ async function simpleAnalyze() {
       mode: "cors",
       cache: "no-store",
       signal: controller.signal,
+      redirect: "error",
       headers: await authHeaders({
+        ...fusionAccessHeader(),
+        "Idempotency-Key": crypto.randomUUID(),
         "Content-Type": "application/json"
       }),
       body: JSON.stringify({
@@ -1944,19 +1716,21 @@ async function simpleAnalyze() {
     }
 
     renderSimpleReport(entityValue, data);
+    try { sessionStorage.setItem(LAST_ANALYSIS_KEY,JSON.stringify(data)); } catch { /* Export still works in this view. */ }
     if (data?.usage) state.serverUsage = { ...data.usage, plan: data.plan || "free" };
     const used = recordFreeAnalysis(data);
     loadCaseHistory();
     completeProgress();
+    openDossier();
     const usageText = used === FREE_ANALYSIS_LIMIT ? ` · ${t("trialLimit")}` : "";
     showToast(`${t("reportRendered")}${usageText}`);
   } catch (error) {
-    console.error("Simple analyze failed", error);
+    console.warn("Analysis unavailable");
     const message =
       error.name === "AbortError"
-        ? "Analysis stopped or timed out before the backend response completed."
+        ? uiText("Analysis stopped or timed out before the backend response completed.")
         : error.message === "Failed to fetch" || error.message.includes("NetworkError")
-          ? "Orvex API is not reachable from this device. On mobile, use the deployed API URL instead of 127.0.0.1, then refresh the page."
+          ? (currentLanguage === "it" ? "Servizio temporaneamente non disponibile. Riprova tra un minuto." : "Service temporarily unavailable. Please retry in a minute.")
         : error.message;
     setDebug({
       endpoint,
@@ -1964,8 +1738,9 @@ async function simpleAnalyze() {
       error: message,
       raw: { error: message, elapsed_ms: Date.now() - startedAt }
     });
-    showToast(`Analysis failed: ${message}`, "error");
+    showToast(fusionText("Analisi non riuscita: ", "Analysis failed: ") + uiText(message), "error");
     stopProgress(false);
+    showStage("home");
   } finally {
     window.clearTimeout(timeoutId);
     state.activeController = null;
@@ -1983,6 +1758,16 @@ async function simpleAnalyze() {
   }
 }
 
+// The finished scan stays readable for a moment, then the planet makes room for the dossier.
+function openDossier() {
+  window.setTimeout(() => {
+    if (state.analyzing || !state.lastAnalysis) return;
+    showStage("home");
+    byId("cases").scrollIntoView({ behavior: "instant", block: "start" });
+    byId("dossierName").focus({ preventScroll: true });
+  }, 900);
+}
+
 function normalizeFindingText(item) {
   const text = String(item || "").trim();
   if (!text) return "";
@@ -1996,6 +1781,29 @@ function normalizeFindingText(item) {
   return text;
 }
 
+// Only records verified by the source, and not fabricated, count as exposure.
+function breachSummary(breach) {
+  const records = Array.isArray(breach?.breaches) ? breach.breaches : [];
+  const documented = records.filter(documentedExposure);
+  return {
+    records, documented, unverified: records.length - documented.length,
+    title: item => (item?.title || item?.name || "n/a") + (documented.includes(item) ? "" : fusionText(" · non verificato", " · unverified")),
+    classes: [...new Set(documented.flatMap(item => item.data_classes || []))]
+  };
+}
+
+function walletBalance(account) {
+  if(account.balance_verified!==true || !Number.isFinite(account.native_balance) ||
+     account.native_balance<0 || !["ETH","POL","BNB"].includes(account.native_symbol))return "n/a";
+  return account.native_balance+" "+account.native_symbol;
+}
+
+function walletStatus(account, badge) {
+  if(!account.configured)return badge(fusionText("Non configurato","Not configured"),"warn");
+  if(account.partial)return badge(fusionText("Dati incompleti","Incomplete data"),"warn");
+  return account.ok ? badge("OK") : badge(fusionText("Fonte indisponibile","Source unavailable"),"warn");
+}
+
 function buildCustomerFindings(entityType, modules, findings) {
   const output = [];
   const add = (item) => {
@@ -2007,26 +1815,27 @@ function buildCustomerFindings(entityType, modules, findings) {
     const dns = modules.dns || {};
     const http = modules.http || {};
     const rdap = modules.rdap || {};
-    if (http.checks?.has_https) add("HTTPS is available and the target responded successfully.");
-    if (dns.spf?.length && dns.dmarc?.length) add("SPF and DMARC records are present for mail authentication.");
+    if (http.ok && http.checks?.has_https) add("HTTPS is available and the target responded successfully.");
+    if (dns.ok && !dns.partial && dns.spf?.length && dns.dmarc?.length) add("SPF and DMARC records are present for mail authentication.");
     if (http.page_metadata?.html_language) add(`Page metadata detected language: ${http.page_metadata.html_language}.`);
-    if (!rdap.ok) add("Registry verification remains open because the RDAP provider did not return registration data.");
+    if (modules.rdap && !rdap.ok) add("Registry information is unavailable; this is a collection gap.");
   }
 
   if (entityType === "email") {
     const identity = modules.identity || {};
     const breach = modules.breach_exposure || {};
     if (identity.syntax_valid) add("Email syntax is valid.");
-    if (breach.ok && breach.breach_count > 0) add(`Breach intelligence detected ${breach.breach_count} exposure record(s).`);
-    if (breach.ok && breach.breach_count === 0) add("No breach exposure was returned by the configured breach intelligence source.");
+    const { records, documented } = breachSummary(breach);
+    if (breach.ok && documented.length) add(`Breach intelligence detected ${documented.length} exposure record(s).`);
+    if (breach.ok && !records.length) add("No breach exposure was returned by the configured breach intelligence source.");
   }
 
   if (entityType === "company") {
     const profile = modules.company_profile || {};
     const vat = modules.vat_vies || {};
     if (profile.company_name) add(`Company profile parsed as ${profile.company_name}.`);
-    if (vat.vat_provided && vat.valid === true) add("VAT validation returned a valid result.");
-    if (modules.domain_posture?.ok) add("Official-domain technical posture was collected.");
+    if (vat.ok && vat.vat_provided && vat.valid === true) add("VAT validation returned a valid result.");
+    if (modules.domain_posture?.ok) add("Technical checks ran on the submitted domain.");
   }
 
   if (entityType === "wallet") {
@@ -2045,13 +1854,14 @@ function buildCustomerFindings(entityType, modules, findings) {
 
 function renderBulletList(items, emptyText) {
   const safeItems = Array.isArray(items) ? items.filter(Boolean) : [];
-  if (!safeItems.length) return `<li>${escapeHtml(emptyText)}</li>`;
-  return safeItems.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+  if (!safeItems.length) return `<li>${escapeHtml(uiText(emptyText))}</li>`;
+  return safeItems.map((item) => `<li>${escapeHtml(uiText(item))}</li>`).join("");
 }
 
 function renderSimpleReport(inputDomain, data) {
-  const score = Number.isFinite(Number(data?.risk_score)) ? Math.round(Number(data.risk_score)) : 0;
-  const summary = data?.summary || "Backend returned 200 OK, but no summary field was provided.";
+  state.lastReport = { inputDomain, data };
+  const score = buildIntelligenceCore(data?.osint_data).assessment.score;
+  const summary = data?.summary || uiText("Backend returned 200 OK, but no summary field was provided.");
   const entityType = data?.entity_type || data?.osint_data?.entity_type || selectedEntityType();
   const osintDomain = data?.osint_data?.domain || data?.osint_data?.wallet || data?.entity_value || inputDomain;
   const displayEntity = data?.entity_value || data?.osint_data?.email || data?.osint_data?.wallet || inputDomain;
@@ -2062,7 +1872,7 @@ function renderSimpleReport(inputDomain, data) {
     inputDomain,
     entityType,
     entityValue: displayEntity,
-    riskScore: score,
+    riskScore: data?.osint_data?.coverage?.complete ? score : null,
     summary,
     osintDomain,
     osintData: data?.osint_data || {},
@@ -2076,272 +1886,89 @@ function renderSimpleReport(inputDomain, data) {
     customerFindings,
     recommendations
   };
-  saveLastAnalysisReport(state.lastAnalysis);
   updatePdfExportButtons(true, true);
+  document.body.classList.add("has-live-report");
 
-  renderRiskScore(score);
-  byId("riskScoreLabel").textContent = riskLabel(score).replace(" risk", "");
+  renderRiskScore(score ?? "n/a");
   byId("dossierName").textContent = displayEntity;
-  byId("riskPill").textContent = riskLabel(score);
-  byId("dossierSummary").textContent = summary;
-  byId("tags").innerHTML = [
-    "Backend 200 OK",
-    entityType === "email" ? "Identity Shield" : entityType === "company" ? "Company Due Diligence" : entityType === "wallet" ? "Wallet Risk" : entityType === "person" ? "Identity Review" : "Live OSINT",
-    entityType === "email" ? "Email DNS / Domain posture" : entityType === "company" ? "Company / VAT / Domain posture" : entityType === "wallet" ? "EVM address / on-chain posture" : entityType === "person" ? "User-provided identity surface" : "DNS/RDAP/HTTP",
-    `Entity: ${displayEntity}`
-  ]
-    .map((tag) => `<span>${escapeHtml(tag)}</span>`)
-    .join("");
+  byId("dossierName").classList.toggle("long", displayEntity.length > 24);
+  byId("dossierKind").textContent = fusionText(...({
+    domain: ["Dossier dominio", "Domain dossier"], email: ["Dossier email · Identity Shield", "Email dossier · Identity Shield"],
+    company: ["Dossier azienda", "Company dossier"], wallet: ["Dossier wallet", "Wallet dossier"], person: ["Identity Review", "Identity Review"]
+  }[entityType] || ["Dossier", "Dossier"]));
+  byId("dossierSummary").textContent = verdictText(reportDraft.osintData.coverage, findings);
+  const author = { local: ["Briefing locale", "Local briefing"], openai: ["AI Analyst", "AI Analyst"] }[reportDraft.osintData.briefing_source];
+  byId("briefingSource").hidden = !author;
+  if (author) byId("briefingSource").textContent = fusionText(...author);
 
-  const memoLabels =
-    currentLanguage === "it"
-      ? {
-          score: "PUNTEGGIO_RISCHIO",
-          type: "TIPO_ENTITA",
-          value: "VALORE_ENTITA",
-          summary: "SINTESI_ESECUTIVA",
-          findings: "EVIDENZE_CHIAVE",
-          actions: "AZIONI_CONSIGLIATE"
-        }
-      : {
-          score: "RISK_SCORE",
-          type: "ENTITY_TYPE",
-          value: "ENTITY_VALUE",
-          summary: "EXECUTIVE_SUMMARY",
-          findings: "KEY_FINDINGS",
-          actions: "ANALYST_RECOMMENDATIONS"
-        };
   byId("memo").innerHTML = `
-    <div class="memo-section">
-      <span>${memoLabels.summary}</span>
-      <p>${escapeHtml(summary)}</p>
-    </div>
-    <div class="memo-section memo-meta">
-      <p><strong>${memoLabels.score}:</strong> ${score}/100</p>
-      <p><strong>${memoLabels.type}:</strong> ${escapeHtml(entityType)}</p>
-      <p><strong>${memoLabels.value}:</strong> ${escapeHtml(displayEntity)}</p>
-    </div>
-    <div class="memo-section">
-      <span>${memoLabels.findings}</span>
-      <ul class="memo-list">${renderBulletList(customerFindings, "No deterministic findings returned.")}</ul>
-    </div>
-    <div class="memo-section">
-      <span>${memoLabels.actions}</span>
-      <ul class="memo-list">${renderBulletList(recommendations.slice(0, 5), "Maintain periodic monitoring and preserve source snapshots.")}</ul>
-    </div>
+    <h4>${fusionText("Sintesi", "Executive summary")}</h4>
+    <p class="summary">${escapeHtml(summary)}</p>
+    <h4>${fusionText("Cosa abbiamo rilevato", "What we found")}</h4>
+    <ul class="found">${findingsHtml(customerFindings, findings)}</ul>
+    <h4>${fusionText("Cosa fare", "What to do")}</h4>
+    <ol class="todo">${renderBulletList(recommendations, "Maintain periodic monitoring and preserve source snapshots.")}</ol>
   `;
-  const recommendationsPanel = byId("recommendations");
-  if (recommendationsPanel) {
-    recommendationsPanel.innerHTML = renderBulletList(recommendations, "Maintain periodic monitoring and preserve source snapshots.");
-  }
 
-  const moduleIndicators =
-    entityType === "email"
-      ? [
-          ["Identity module", osintModules.identity?.ok ? 95 : 35, osintModules.identity?.ok ? "" : "high"],
-          ["Mail DNS module", osintModules.mail_dns?.ok ? 92 : 35, osintModules.mail_dns?.ok ? "" : "high"],
-          ["Breach exposure", osintModules.breach_exposure?.ok ? 92 : 35, osintModules.breach_exposure?.ok ? "" : "high"]
-        ]
-      : entityType === "company"
-        ? [
-            ["Company profile", osintModules.company_profile?.ok ? 88 : 35, osintModules.company_profile?.ok ? "" : "high"],
-            ["Domain posture", osintModules.domain_posture?.ok ? 82 : 35, osintModules.domain_posture?.ok ? "" : "high"],
-            ["Business coverage", osintModules.sanctions_screening?.configured ? 85 : 42, osintModules.sanctions_screening?.configured ? "" : "high"]
-          ]
-        : entityType === "wallet"
-          ? [
-              ["Wallet format", osintModules.wallet_profile?.ok ? 92 : 35, osintModules.wallet_profile?.ok ? "" : "high"],
-              ["On-chain lookup", osintModules.etherscan_account?.ok ? 88 : 40, osintModules.etherscan_account?.ok ? "" : "high"],
-              ["Risk feed", osintModules.risk_feed?.configured ? 85 : 35, osintModules.risk_feed?.configured ? "" : "high"]
-            ]
-          : entityType === "person"
-            ? [
-                ["Identity profile", osintModules.identity_profile?.ok ? 90 : 35, osintModules.identity_profile?.ok ? "" : "high"],
-                ["Email posture", osintModules.email_posture?.ok ? 82 : 42, osintModules.email_posture?.ok ? "" : "high"],
-                ["Domain posture", osintModules.domain_posture?.ok ? 82 : 42, osintModules.domain_posture?.ok ? "" : "high"]
-              ]
-      : [
-          ["DNS module", osintModules.dns?.ok ? 92 : 35, osintModules.dns?.ok ? "" : "high"],
-          ["HTTP module", osintModules.http?.ok ? 92 : 35, osintModules.http?.ok ? "" : "high"],
-          ["RDAP module", osintModules.rdap?.ok ? 92 : 35, osintModules.rdap?.ok ? "" : "high"]
-        ];
+  byId("indicators").innerHTML = Object.entries(reportDraft.osintData.coverage?.modules || {})
+    .map(([name, status]) => rowHtml(moduleName(name), moduleState(status))).join("");
+  byId("memo").insertAdjacentHTML("beforeend",limitationsHtml(reportDraft.osintData,currentLanguage));
 
-  byId("indicators").innerHTML = [["Risk score", score, riskTone(score)], ...moduleIndicators]
-    .map(
-      ([label, value, tone]) => `
-        <div class="indicator">
-          <div class="indicator-row"><span>${escapeHtml(label)}</span><span>${value}/100</span></div>
-          <div class="bar ${tone}"><i style="width:${value}%"></i></div>
-        </div>
-      `
-    )
-    .join("");
-
-  byId("timeline").innerHTML = [
-    ["HTTP", "Backend response received", "POST /api/v1/analyze returned 200 OK and was parsed in the browser."],
-    ["OSINT", "Entity rendered", `entity_type: ${entityType}; entity_value: ${displayEntity}`],
-    ["FINDINGS", "Risk findings", customerFindings.length ? customerFindings.slice(0, 4).join("; ") : "No deterministic findings returned."]
-  ]
-    .map(
-      ([date, title, body]) => `
-        <article class="event">
-          <time>${escapeHtml(date)}</time>
-          <div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(body)}</p></div>
-        </article>
-      `
-    )
-    .join("");
-
-  renderLiveKpis(entityType, score, osintModules, findings);
-  renderEntityGraph(entityType, displayEntity, osintDomain, osintModules);
+  renderLiveKpis(score);
+  intelView.render(reportDraft.osintData);
   renderLiveAudit(entityType, displayEntity, score, data?.report_id || null);
   renderOsintPanels(osintDomain, data?.osint_data || {});
+  window.dispatchEvent(new Event("fusion-report"));
 }
 
-function renderLiveKpis(entityType, score, modules, findings) {
-  if (entityType === "email") {
-    const breachCount = modules.breach_exposure?.breach_count ?? 0;
-    byId("liveModuleCount").textContent = "4";
-    byId("liveModuleLabel").textContent = "Identity / DNS / Breach Intel / HTTPS";
-    byId("linkedCount").textContent = Math.max(3, findings.length + breachCount + 3);
-    byId("sourceCount").textContent = modules.breach_exposure?.ok ? String(3 + breachCount) : "3";
-    byId("sourceLabel").textContent = modules.breach_exposure?.ok ? "Breach intel + DNS" : "DNS cited";
-  } else if (entityType === "company") {
-    byId("liveModuleCount").textContent = "5";
-    byId("liveModuleLabel").textContent = "Profile / Domain / VIES / Registry / Sanctions";
-    byId("linkedCount").textContent = Math.max(5, findings.length + 5);
-    byId("sourceCount").textContent = modules.vat_vies?.vat_provided ? "5" : modules.domain_posture?.ok ? "4" : "1";
-    byId("sourceLabel").textContent = modules.vat_vies?.vat_provided ? "Company + VIES + domain OSINT" : modules.domain_posture?.ok ? "Company + domain OSINT" : "Company input";
-  } else if (entityType === "wallet") {
-    byId("liveModuleCount").textContent = "3";
-    byId("liveModuleLabel").textContent = "Wallet / Etherscan / Risk feed";
-    byId("linkedCount").textContent = Math.max(3, findings.length + 3);
-    byId("sourceCount").textContent = modules.etherscan_account?.configured ? "2" : "1";
-    byId("sourceLabel").textContent = modules.etherscan_account?.configured ? "Wallet + Etherscan" : "Wallet format";
-  } else if (entityType === "person") {
-    byId("liveModuleCount").textContent = "4";
-    byId("liveModuleLabel").textContent = "Profile / Email / Domain / Links";
-    byId("linkedCount").textContent = Math.max(4, findings.length + 4);
-    byId("sourceCount").textContent = modules.email_posture?.ok || modules.domain_posture?.ok ? "3" : "1";
-    byId("sourceLabel").textContent = "User-provided + public technical OSINT";
-  } else {
-    byId("liveModuleCount").textContent = "3";
-    byId("liveModuleLabel").textContent = "DNS / HTTP / RDAP";
-    byId("linkedCount").textContent = Math.max(3, findings.length + 3);
-    byId("sourceCount").textContent = "3";
-    byId("sourceLabel").textContent = "All cited in PDF";
+// One sentence from coverage and findings only; the full briefing stays in the memo.
+function verdictText(coverage, findings) {
+  if (coverage?.complete !== true) {
+    return fusionText(
+      `Controlli principali completati: ${coverage?.collected ?? 0} su ${coverage?.applicable ?? 0}. Il rischio resta indeterminato finché le fonti mancanti non rispondono.`,
+      `Core checks completed: ${coverage?.collected ?? 0} of ${coverage?.applicable ?? 0}. The risk stays undetermined until the missing sources answer.`);
   }
-  byId("riskScoreLabel").textContent = riskLabel(score).replace(" risk", "");
+  findings = findings.filter(isFlagged);
+  const done = fusionText("I controlli principali sono completi.", "All core checks are complete.");
+  if (!findings.length) return done + fusionText(" Nessun punto da esaminare nelle fonti consultate.", " Nothing to review in the sources consulted.");
+  if (findings.length === 1) return done + fusionText(" Un punto da esaminare: ", " One point to review: ") + uiText(normalizeFindingText(findings[0]));
+  return done + fusionText(` ${findings.length} punti da esaminare.`, ` ${findings.length} points to review.`);
 }
 
-function renderEntityGraph(entityType, entityValue, domain, modules) {
-  const breachCount = modules.breach_exposure?.breach_count || 0;
-  const graphCase =
-    entityType === "email"
-      ? {
-          nodes: [
-            [entityValue, "Email", 50, 48, "core"],
-            [domain, "Mail domain", 26, 28, ""],
-            ["MX / SPF / DMARC", "Mail DNS", 74, 28, ""],
-            ["Breach exposure", breachCount ? `${breachCount} breach` : "No breach", 25, 70, breachCount ? "warning" : ""],
-            ["Risk briefing", "AI memo", 72, 70, "warning"],
-            ["Audit trail", "Compliance", 50, 84, ""]
-          ],
-          edges: [
-            [0, 1],
-            [1, 2],
-            [0, 3],
-            [0, 4],
-            [3, 5],
-            [4, 5]
-          ]
-        }
-      : entityType === "company"
-        ? {
-            nodes: [
-              [entityValue, "Company", 50, 48, "core"],
-              [domain || "Domain gap", "Official domain", 26, 28, domain ? "" : "warning"],
-              ["Web posture", "HTTP/DNS", 74, 28, ""],
-              ["Registry check", "Business plan", 25, 70, "warning"],
-              ["Sanctions screen", "Business plan", 72, 70, "warning"],
-              ["Risk briefing", "AI memo", 50, 84, ""]
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [0, 3],
-              [0, 4],
-              [3, 5],
-              [4, 5]
-            ]
-          }
-        : entityType === "wallet"
-          ? {
-              nodes: [
-                [entityValue, "Wallet", 50, 48, "core"],
-                [modules.wallet_profile?.chain || "EVM", "Chain", 28, 28, ""],
-                ["Balance / txs", modules.etherscan_account?.configured ? "Etherscan" : "API key needed", 72, 28, modules.etherscan_account?.ok ? "" : "warning"],
-                ["Risk feed", "Business module", 26, 70, "warning"],
-                ["Risk briefing", "AI memo", 72, 70, ""],
-                ["Audit trail", "Compliance", 50, 84, ""]
-              ],
-              edges: [
-                [0, 1],
-                [0, 2],
-                [0, 3],
-                [2, 4],
-                [3, 4],
-                [4, 5]
-              ]
-            }
-          : entityType === "person"
-            ? {
-                nodes: [
-                  [entityValue, "Identity", 50, 48, "core"],
-                  [modules.identity_profile?.email || "Email gap", "Email", 26, 28, modules.identity_profile?.email ? "" : "warning"],
-                  [modules.identity_profile?.domain || "Domain gap", "Domain", 72, 28, modules.identity_profile?.domain ? "" : "warning"],
-                  ["Public links", `${modules.public_links?.links_provided || 0} provided`, 26, 70, modules.public_links?.links_provided ? "" : "warning"],
-                  ["Risk briefing", "AI memo", 72, 70, ""],
-                  ["Audit trail", "Compliance", 50, 84, ""]
-                ],
-                edges: [
-                  [0, 1],
-                  [0, 2],
-                  [0, 3],
-                  [1, 4],
-                  [2, 4],
-                  [4, 5]
-                ]
-              }
-      : {
-          nodes: [
-            [entityValue, "Domain", 50, 48, "core"],
-            ["DNS records", "Source", 28, 28, ""],
-            ["HTTP headers", "Security", 72, 26, ""],
-            ["RDAP registry", "Source", 24, 68, ""],
-            ["Risk briefing", "AI report", 68, 68, "warning"],
-            ["Audit trail", "Compliance", 51, 82, ""]
-          ],
-          edges: [
-            [0, 1],
-            [0, 2],
-            [0, 3],
-            [0, 4],
-            [3, 5],
-            [4, 5]
-          ]
-        };
-  renderGraph(graphCase);
+// A service that is not offered is a limit of the report, not a point against the entity.
+const isFlagged = text => !/not configured|unverified|^No public links/i.test(text);
+
+// Green marks only what a source confirmed, amber what a risk rule or source flagged; everything else is context.
+function findingsHtml(items, findings) {
+  if (!items.length) return renderBulletList([], "No deterministic findings returned.");
+  const flagged = new Set(findings.filter(isFlagged).map(normalizeFindingText));
+  const confirmed = /^(HTTPS is available|SPF and DMARC|Email syntax is valid|No breach exposure was returned|VAT validation returned a valid|On-chain account data was collected)/;
+  return items.map(text => `<li class="${flagged.has(text) || /^Breach intelligence detected/.test(text) ? "warn" : confirmed.test(text) ? "ok" : ""}">${escapeHtml(uiText(text))}</li>`).join("");
+}
+
+function entityTypeName(type) {
+  const names = { domain: "dominio", email: "email", company: "azienda", wallet: "wallet", person: "persona" };
+  return currentLanguage === "it" && Object.hasOwn(names, type) ? names[type] : type;
+}
+
+function renderLiveKpis(score) {
+  const { coverage } = state.lastAnalysis.osintData;
+  const complete = coverage?.complete === true && score !== null;
+  if (!complete) renderRiskScore("n/a");
+  byId("riskScoreLabel").textContent = complete ? uiText(riskLabel(score)) : fusionText("Valutazione incompleta", "Incomplete assessment");
+  const total = document.createElement("i");
+  total.textContent = "/" + (coverage?.applicable ?? "-");
+  byId("sourceCount").replaceChildren(String(coverage?.collected ?? "-"), total);
 }
 
 function renderLiveAudit(entityType, entityValue, score, reportId) {
-  const label = riskLabel(score);
-  const items = [
-    ["Source capture", `${entityType === "email" ? "Email identity, DNS, HTTPS, and breach exposure modules" : entityType === "company" ? "Company profile, domain posture, VAT, and compliance modules" : entityType === "wallet" ? "Wallet profile, on-chain account, and risk-feed modules" : entityType === "person" ? "User-provided identity, email, domain, and public-link modules" : "DNS, HTTP, and RDAP modules"} collected for ${entityValue}`],
-    ["Model review", `${label} assigned from deterministic OSINT signals plus AI briefing`],
-    ["Report draft", reportId ? `Report ${reportId} saved to Supabase` : "Briefing memo generated locally with source citations pending persistence"]
-  ];
-  byId("audit").innerHTML = items.map(([title, body]) => `<li><strong>${escapeHtml(title)}</strong>${escapeHtml(body)}</li>`).join("");
+  const osint = state.lastAnalysis.osintData;
+  const collected = new Date(osint.collected_at || NaN);
+  const items = [...(Number.isNaN(collected.getTime()) ? [] : [["Collected on", collected.toLocaleString(currentLanguage === "it" ? "it-IT" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }) + " UTC"]]),
+    ["Source coverage", (osint.sources_cited || []).map(moduleName).join(", ") || "No external evidence"],
+    ["Assessment", osint.coverage?.complete ? riskLabel(score) : "Evidence incomplete"],
+    ["Report", reportId ? "Saved" : "Not persisted"]];
+  byId("audit").innerHTML = items.map(([title, body]) => `<li><strong>${escapeHtml(uiText(title))}</strong> <span>${escapeHtml(uiText(body))}</span></li>`).join("");
 }
 
 function renderOsintPanels(domain, osintData) {
@@ -2395,8 +2022,8 @@ function renderOsintPanels(domain, osintData) {
 function setOsintPanelTitles(items) {
   document.querySelectorAll(".osint-card").forEach((card, index) => {
     const [eyebrow, heading] = items[index] || [];
-    if (eyebrow) card.querySelector(".eyebrow").textContent = eyebrow;
-    if (heading) card.querySelector("h2").textContent = heading;
+    if (eyebrow) card.querySelector("h3").textContent = uiText(eyebrow);
+    if (heading) card.querySelector(".eyebrow").textContent = uiText(heading);
   });
 }
 
@@ -2426,8 +2053,8 @@ function renderWalletProfilePanel(wallet, profile) {
   } else {
     rows.push(rowHtml("Address", profile.address || wallet));
     rows.push(rowHtml("Format", profile.format || "n/a"));
-    rows.push(rowHtml("Chain", profile.chain || "ethereum"));
-    rows.push(rowHtml("Chain ID", profile.chain_id || "1"));
+    rows.push(rowHtml("Chain", profile.chain || "n/a"));
+    rows.push(rowHtml("Chain ID", profile.chain_id || "n/a"));
     rows.push(rowHtml("Checksum", profile.checksum_verified ? badgeHtml("Verified") : badgeHtml("Not enforced", "warn")));
   }
   byId("dnsResults").innerHTML = rows.join("");
@@ -2436,12 +2063,12 @@ function renderWalletProfilePanel(wallet, profile) {
 function renderWalletActivityPanel(account) {
   const rows = [];
   rows.push(rowHtml("Provider", account.provider || "Etherscan V2"));
-  rows.push(rowHtml("Status", account.configured ? (account.ok ? badgeHtml("Connected") : badgeHtml("Failed", "fail")) : badgeHtml("API key needed", "warn")));
+  rows.push(rowHtml("Status", walletStatus(account,badgeHtml)));
+  rows.push(rowHtml("Balance", walletBalance(account)));
   if (account.configured && account.ok) {
-    rows.push(rowHtml("Balance", `${account.native_balance_eth ?? 0} ETH`));
-    rows.push(rowHtml("Tx sample", String(account.transaction_count_sample ?? 0)));
-    rows.push(rowHtml("First seen", account.first_seen || "n/a"));
-    rows.push(rowHtml("Last seen", account.last_seen || "n/a"));
+    rows.push(rowHtml("Tx sample", String(account.transaction_count_sample ?? "n/a")));
+    rows.push(rowHtml("Oldest in sample", account.oldest_in_sample || "n/a"));
+    rows.push(rowHtml("Newest in sample", account.newest_in_sample || "n/a"));
   }
   rows.push(rowHtml("Note", account.note || account.error || "n/a"));
   byId("httpResults").innerHTML = rows.join("");
@@ -2449,9 +2076,9 @@ function renderWalletActivityPanel(account) {
 
 function renderWalletRiskPanel(riskFeed) {
   const rows = [];
-  rows.push(rowHtml("Risk feed", riskFeed.configured ? badgeHtml("Configured") : badgeHtml("Business plan", "warn")));
+  rows.push(rowHtml("Risk feed", riskFeed.configured ? badgeHtml("Configured") : badgeHtml("Not offered", "warn")));
   rows.push(rowHtml("Provider", riskFeed.provider || "Wallet risk feed"));
-  rows.push(rowHtml("Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Available with licensed provider"));
+  rows.push(rowHtml("Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Not covered by this report"));
   rows.push(rowHtml("Note", riskFeed.note || riskFeed.error || "n/a"));
   byId("rdapResults").innerHTML = rows.join("");
 }
@@ -2468,7 +2095,7 @@ function renderPersonProfilePanel(person, profile) {
     rows.push(rowHtml("Status", badgeHtml("Failed", "fail")));
     rows.push(rowHtml("Error", profile.error || "Identity profile module did not return data."));
   } else {
-    rows.push(rowHtml("Name", profile.name || person || "Not provided"));
+    rows.push(rowHtml(fusionText("Nome dichiarato","Declared name"), profile.name_basis==="declared" ? profile.name : "n/a"));
     rows.push(rowHtml("Email", profile.email || "Not provided"));
     rows.push(rowHtml("Domain", profile.domain || "Not provided"));
     rows.push(rowHtml("Private data", profile.private_data_collected ? badgeHtml("Collected", "fail") : badgeHtml("No")));
@@ -2484,8 +2111,8 @@ function renderPersonEmailPanel(emailPosture) {
     const breach = emailPosture.modules?.breach_exposure || {};
     rows.push(rowHtml("Email", identity.email || emailPosture.email || "n/a"));
     rows.push(rowHtml("Domain", identity.domain || emailPosture.domain || "n/a"));
-    rows.push(rowHtml("Breaches", breach.ok ? String(breach.breach_count || 0) : "n/a"));
-    rows.push(rowHtml("Risk", `${emailPosture.risk?.risk_score ?? 0}/100`));
+    rows.push(rowHtml("Breaches", breach.ok ? String(breachSummary(breach).documented.length) : "n/a"));
+    rows.push(rowHtml("Risk", `${emailPosture.risk?.risk_score ?? "n/a"}/100`));
   } else {
     rows.push(rowHtml("Note", emailPosture.note || emailPosture.error || "Add an email to enable this check."));
   }
@@ -2496,8 +2123,8 @@ function renderPersonContextPanel(domainPosture, publicLinks) {
   const rows = [];
   rows.push(rowHtml("Domain posture", domainPosture.ok ? badgeHtml("Collected") : badgeHtml("Gap", "warn")));
   if (domainPosture.ok) {
-    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? 0}/100`));
-    rows.push(rowHtml("HTTPS", domainPosture.modules?.http?.checks?.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`));
+    rows.push(rowHtml("HTTPS", observedBadge(domainPosture.modules?.http,domainPosture.modules?.http?.checks?.has_https,"","Confirmed")));
   }
   rows.push(rowHtml("Public links", String(publicLinks.links_provided || 0)));
   rows.push(rowHtml("Link list", formatList(publicLinks.links)));
@@ -2529,11 +2156,11 @@ function renderCompanyDomainPanel(domainPosture) {
     const modules = domainPosture.modules || {};
     const http = modules.http || {};
     const dns = modules.dns || {};
-    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? 0}/100`));
+    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`));
     rows.push(rowHtml("A records", formatList(dns.a)));
-    rows.push(rowHtml("HTTPS", http.checks?.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "fail")));
-    rows.push(rowHtml("HSTS", http.checks?.has_hsts ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("DMARC", dns.dmarc?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("HTTPS", observedBadge(http,http.checks?.has_https,"","Confirmed")));
+    rows.push(rowHtml("HSTS", observedBadge(http,http.checks?.has_hsts,"","Present")));
+    rows.push(rowHtml("DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")));
   }
   byId("httpResults").innerHTML = rows.join("");
 }
@@ -2546,7 +2173,7 @@ function renderCompanyCompliancePanel(registry, sanctions, vatVies = {}) {
     rows.push(rowHtml("VIES name", vatVies.name || "n/a"));
     rows.push(rowHtml("Request date", vatVies.request_date || "n/a"));
   }
-  rows.push(rowHtml("Registry", registry.configured ? (registry.ok ? badgeHtml("Matched") : badgeHtml("No match", "warn")) : badgeHtml("Business plan", "warn")));
+  rows.push(rowHtml("Registry", registry.configured ? (registry.ok ? badgeHtml("Matched") : badgeHtml("Not verified", "warn")) : badgeHtml("Not configured", "warn")));
   rows.push(rowHtml("Provider", registry.provider || "n/a"));
   if (registry.configured) {
     rows.push(rowHtml("Matches", String(registry.match_count ?? 0)));
@@ -2554,7 +2181,7 @@ function renderCompanyCompliancePanel(registry, sanctions, vatVies = {}) {
     rows.push(rowHtml("Jurisdiction", registry.best_match?.jurisdiction_code || "n/a"));
     rows.push(rowHtml("Status", registry.best_match?.current_status || "n/a"));
   }
-  rows.push(rowHtml("Sanctions", sanctions.configured ? badgeHtml("Configured") : badgeHtml("Business plan", "warn")));
+  rows.push(rowHtml("Sanctions", sanctions.configured ? badgeHtml("Configured") : badgeHtml("Not offered", "warn")));
   rows.push(rowHtml("Registry note", registry.note || registry.error || "n/a"));
   rows.push(rowHtml("Sanctions note", sanctions.note || sanctions.error || "n/a"));
   byId("rdapResults").innerHTML = rows.join("");
@@ -2583,8 +2210,8 @@ function renderMailDnsPanel(mailDns) {
   } else {
     rows.push(rowHtml("MX", formatList(mailDns.mx)));
     rows.push(rowHtml("A", formatList(mailDns.a)));
-    rows.push(rowHtml("SPF", mailDns.spf?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("DMARC", mailDns.dmarc?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("SPF", observedBadge(mailDns,mailDns.spf?.length,"spf","Present")));
+    rows.push(rowHtml("DMARC", observedBadge(mailDns,mailDns.dmarc?.length,"dmarc","Present")));
   }
   byId("httpResults").innerHTML = rows.join("");
 }
@@ -2598,9 +2225,9 @@ function renderEmailDomainPanel(email, domainHttp) {
   } else {
     rows.push(rowHtml("Code", domainHttp.status_code ?? "n/a"));
     rows.push(rowHtml("Final URL", domainHttp.final_url || "n/a"));
-    rows.push(rowHtml("HTTPS", domainHttp.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "fail")));
-    rows.push(rowHtml("HSTS", domainHttp.security_headers?.hsts ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("CSP", domainHttp.security_headers?.content_security_policy ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("HTTPS", observedBadge(domainHttp,domainHttp.has_https,"","Confirmed")));
+    rows.push(rowHtml("HSTS", observedBadge(domainHttp,domainHttp.security_headers?.hsts,"","Present")));
+    rows.push(rowHtml("CSP", observedBadge(domainHttp,domainHttp.security_headers?.content_security_policy,"","Present")));
     if (domainHttp.security_headers?.server) rows.push(rowHtml("Server", domainHttp.security_headers.server));
   }
   byId("rdapResults").innerHTML = rows.join("");
@@ -2609,7 +2236,7 @@ function renderEmailDomainPanel(email, domainHttp) {
 function renderBreachExposurePanel(email, breachExposure) {
   const rows = [];
   if (!breachExposure.configured) {
-    rows.push(rowHtml("Status", badgeHtml("Business plan", "warn")));
+    rows.push(rowHtml("Status", badgeHtml("Not configured", "warn")));
     rows.push(rowHtml("Provider", "Orvex Breach Intelligence"));
     rows.push(rowHtml("Note", "Configure the breach intelligence provider in the backend .env to enable exposure checks."));
   } else if (!breachExposure.ok) {
@@ -2617,11 +2244,12 @@ function renderBreachExposurePanel(email, breachExposure) {
     rows.push(rowHtml("Provider", "Orvex Breach Intelligence"));
     rows.push(rowHtml("Error", breachExposure.error || "Breach intelligence module did not return data."));
   } else {
-    const breaches = Array.isArray(breachExposure.breaches) ? breachExposure.breaches : [];
+    const { records, documented, unverified, title, classes } = breachSummary(breachExposure);
     rows.push(rowHtml("Email", email));
-    rows.push(rowHtml("Breaches", breachExposure.breach_count ? badgeHtml(String(breachExposure.breach_count), "fail") : badgeHtml("0")));
-    rows.push(rowHtml("Top records", breaches.length ? breaches.slice(0, 5).map((item) => escapeHtml(item.title || item.name || "Unknown breach")).join("<br>") : "No breach records returned"));
-    rows.push(rowHtml("Data classes", formatList([...new Set(breaches.flatMap((item) => item.data_classes || []))].slice(0, 10))));
+    rows.push(rowHtml("Breaches", documented.length ? badgeHtml(String(documented.length), "fail") : badgeHtml("0")));
+    if (unverified) rows.push(rowHtml("Unverified", String(unverified)));
+    rows.push(rowHtml("Top records", records.length ? htmlLines([...documented, ...records.filter(item => !documented.includes(item))].slice(0,5).map(title)) : "No breach records returned"));
+    rows.push(rowHtml("Data classes", formatList(classes.slice(0, 10))));
   }
   byId("rdapResults").innerHTML = rows.join("");
 }
@@ -2635,8 +2263,8 @@ function renderDnsPanel(dns) {
     rows.push(rowHtml("A", formatList(dns.a)));
     rows.push(rowHtml("MX", formatList(dns.mx)));
     rows.push(rowHtml("NS", formatList(dns.ns)));
-    rows.push(rowHtml("SPF", dns.spf?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("DMARC", dns.dmarc?.length ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("SPF", observedBadge(dns,dns.spf?.length,"spf","Present")));
+    rows.push(rowHtml("DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")));
   }
   byId("dnsResults").innerHTML = rows.join("");
 }
@@ -2653,11 +2281,11 @@ function renderHttpPanel(http) {
   } else {
     rows.push(rowHtml("Code", https.status_code ?? http.http?.status_code ?? "n/a"));
     rows.push(rowHtml("Final URL", https.final_url || http.http?.final_url || "n/a"));
-    rows.push(rowHtml("HTTPS", checks.has_https ? badgeHtml("Confirmed") : badgeHtml("Missing", "fail")));
-    rows.push(rowHtml("HSTS", checks.has_hsts ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("CSP", checks.has_content_security_policy ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("X-Frame", checks.has_x_frame_options ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
-    rows.push(rowHtml("X-Content", checks.has_x_content_type_options ? badgeHtml("Present") : badgeHtml("Missing", "warn")));
+    rows.push(rowHtml("HTTPS", observedBadge(http,checks.has_https,"","Confirmed")));
+    rows.push(rowHtml("HSTS", observedBadge(http,checks.has_hsts,"","Present")));
+    rows.push(rowHtml("CSP", observedBadge(http,checks.has_content_security_policy,"","Present")));
+    rows.push(rowHtml("X-Frame", observedBadge(http,checks.has_x_frame_options,"","Present")));
+    rows.push(rowHtml("X-Content", observedBadge(http,checks.has_x_content_type_options,"","Present")));
     if (headers.server) rows.push(rowHtml("Server", headers.server));
     rows.push(rowHtml("HTML lang", page.html_language || badgeHtml("Not declared", "warn")));
     if (page.title) rows.push(rowHtml("Page title", page.title));
@@ -2676,7 +2304,7 @@ function renderRdapPanel(domain, rdap) {
     rows.push(rowHtml("Domain", domain));
     rows.push(rowHtml("Interpretation", "Registry data was not returned by the RDAP provider. This is a collection gap, not a negative finding."));
     rows.push(rowHtml("Next action", "Verify registration details through registrar WHOIS or national registry sources when needed."));
-    if (rdap.error) rows.push(rowHtml("Provider note", escapeHtml(rdap.error)));
+    if (rdap.error) rows.push(rowHtml("Provider note", rdap.error));
   } else {
     rows.push(rowHtml("Registrar", rdap.registrar || "n/a"));
     rows.push(rowHtml("Created", rdap.creation_date || "n/a"));
@@ -2688,21 +2316,29 @@ function renderRdapPanel(domain, rdap) {
   byId("rdapResults").innerHTML = rows.join("");
 }
 
+// Only our own notes are translated: names, titles and records keep the wording of their source.
+const NOTE_ROWS = new Set(["error", "note", "coverage", "interpretation", "next action", "provider note", "registry note", "sanctions note"]);
+function noteValue(label, value) {
+  return NOTE_ROWS.has(label.toLowerCase()) || ["Not provided", "No breach records returned", "Wallet risk feed"].includes(value) ? uiText(value) : value;
+}
 function rowHtml(label, value) {
-  return `<div class="osint-row"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`;
+  const content = trustedFragments.get(value) ?? escapeHtml(String(noteValue(label, value) ?? ""));
+  return `<div class="osint-row"><span>${escapeHtml(uiText(label))}</span><strong>${content}</strong></div>`;
 }
 
 function badgeHtml(label, tone = "") {
-  return `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
+  const fragment = {};
+  trustedFragments.set(fragment, `<span class="badge ${escapeHtml(tone)}">${escapeHtml(uiText(label))}</span>`);
+  return fragment;
 }
 
 function formatList(values) {
   if (!Array.isArray(values) || values.length === 0) return "n/a";
-  return values.slice(0, 8).map((value) => escapeHtml(value)).join("<br>");
+  return values.slice(0, 8).join(", ");
 }
 
 function pdfExportButtons() {
-  return ["exportReport", "exportReportInline", "exportReportSearch"]
+  return ["exportReportSearch"]
     .map((id) => byId(id))
     .filter(Boolean);
 }
@@ -2728,27 +2364,38 @@ function updatePdfExportButtons(hasReport = Boolean(state.lastAnalysis), pulse =
 }
 
 function exportProfessionalPdf() {
-  const report = state.lastAnalysis || restoreLastAnalysisReport();
+  const report = state.lastAnalysis;
   if (!report) {
     updatePdfExportButtons(false);
     showToast("No report available to export. Run one analysis first.", "error");
     return;
   }
 
-  const printWindow = window.open("", "_blank", "width=1100,height=900");
-  if (!printWindow) {
-    showToast("Popup blocked. Allow popups to export the PDF.", "error");
+  const html = buildReportHtml(report);
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    showToast(currentLanguage === "it" ? "Condividi → Stampa" : "Share → Print");
     return;
   }
+  document.getElementById("fusionPrintFrame")?.remove();
+  const frame = document.createElement("iframe");
+  frame.id = "fusionPrintFrame";
+  frame.className = "print-frame";
+  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+  frame.title = "Report PDF";
+  frame.onload = () => { frame.contentWindow.focus(); frame.contentWindow.print(); };
+  frame.srcdoc = html;
+  document.body.append(frame);
+}
 
-  printWindow.document.open();
-  printWindow.document.write(buildReportHtml(report));
-  printWindow.document.close();
-  printWindow.focus();
-  window.setTimeout(() => {
-    printWindow.print();
-  }, 500);
-  showToast("PDF report prepared");
+
+function limitationsHtml(osint,lang) {
+  const limits=osint.coverage?.limitations || [];
+  if (!limits.length) return "";
+  return '<section><h2>'+ (lang==="it"?"Limitazioni investigative":"Investigative limitations") +
+    '</h2><ul>'+limits.map(item=>'<li>'+escapeHtml(String(item[lang] || item.en || item.code).replace(/conformita\b/, "conformità"))+'</li>').join("")+'</ul></section>';
 }
 
 function buildReportHtml(report) {
@@ -2779,7 +2426,7 @@ function buildReportHtml(report) {
     : pdfText.domainReport;
   const generatedAt = new Date(report.generatedAt).toLocaleString();
   const sourceCount = Array.isArray(osint.sources_cited) ? osint.sources_cited.length : 0;
-  const sourceConfidence = sourceCount >= 4 ? pdfText.high : sourceCount >= 2 ? pdfText.medium : pdfText.limited;
+  const sourceConfidence = osint.coverage ? `${osint.coverage.collected} / ${osint.coverage.applicable}` : pdfText.limited;
   const classification = pdfText.classification;
   const reportPurpose = isEmailReport
     ? pdfText.emailPurpose
@@ -2793,15 +2440,15 @@ function buildReportHtml(report) {
   const productUrl = "https://orvexintelligence.com/osint-fusion";
   const officialUrl = "https://orvexintelligence.com";
   const contactEmail = "contact@orvexintelligence.com";
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=132x132&margin=8&data=${encodeURIComponent(productUrl)}`;
 
   return `<!doctype html>
 <html>
   <head>
     <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
     <title>Orvex Intelligence Report - ${escapeHtml(report.entityValue)}</title>
     <style>
-      @page { size: A4; margin: 10mm; }
+      @page { size: A4; margin: 14mm 10mm; @bottom-right { content: counter(page) " / " counter(pages); font: 9pt Arial; } }
       * { box-sizing: border-box; }
       html {
         margin: 0;
@@ -3130,9 +2777,17 @@ function buildReportHtml(report) {
         break-inside: avoid;
       }
       a { color: #00b8d9; text-decoration: none; }
+      .report { overflow-wrap: anywhere; }
+      @media screen and (max-width: 600px) {
+        .masthead { display: block; }
+        .report :is(.grid,.control-grid,.coverage-grid) { grid-template-columns: 1fr; }
+      }
       @media print {
+        .report, .report * { background: white !important; color: #172534 !important; text-shadow: none !important; box-shadow: none !important; }
+        .report h2 { break-after: avoid; }
+        .report a { color: #164b68 !important; }
         html, body {
-          width: 210mm;
+          width: auto;
           min-height: 0;
           print-color-adjust: exact;
           -webkit-print-color-adjust: exact;
@@ -3171,19 +2826,19 @@ function buildReportHtml(report) {
       <section class="control-grid">
         <div class="control-card"><span>${escapeHtml(pdfText.reportClass)}</span><strong>${escapeHtml(reportTitle)}</strong></div>
         <div class="control-card"><span>${escapeHtml(pdfText.sourceConfidence)}</span><strong>${escapeHtml(sourceConfidence)}</strong></div>
-        <div class="control-card"><span>${escapeHtml(pdfText.sourcesCited)}</span><strong>${sourceCount || "n/a"}</strong></div>
+        <div class="control-card"><span>${escapeHtml(pdfText.sourcesCited)}</span><strong>${sourceCount}</strong></div>
         <div class="control-card"><span>${escapeHtml(pdfText.reviewStatus)}</span><strong>${escapeHtml(pdfText.humanReview)}</strong></div>
       </section>
 
       <section class="summary-grid">
         <div class="risk-box">
           <div class="risk-label">${escapeHtml(pdfText.riskScore)}</div>
-          <div class="risk-score">${report.riskScore}</div>
-          <div class="risk-label">${escapeHtml(localizeRiskLevel(riskLevel, pdfLang))}</div>
+          <div class="risk-score">${Number.isInteger(report.riskScore) ? report.riskScore : "n/a"}</div>
+          <div class="risk-label">${Number.isInteger(report.riskScore) && osint.coverage?.complete ? escapeHtml(localizeRiskLevel(riskLevel, pdfLang)) : (pdfLang === "it" ? "Valutazione incompleta" : "Incomplete assessment")}</div>
           <div class="risk-meter"><i></i></div>
         </div>
         <div class="memo">
-          <h2>${escapeHtml(pdfText.executiveBriefing)}</h2>
+          <h2>${escapeHtml(pdfText.executiveBriefing)}${osint.briefing_source==="local"?(currentLanguage==="it"?" · Locale":" · Local"):""}</h2>
           <p>${escapeHtml(report.summary)}</p>
         </div>
       </section>
@@ -3210,6 +2865,8 @@ function buildReportHtml(report) {
         <p>${escapeHtml(pdfText.disclaimer)}</p>
       </section>
 
+      ${intelView.print(osint)}
+      ${limitationsHtml(osint,pdfLang)}
       ${buildEvidenceSections(report, modules, pdfText)}
 
       <section class="section">
@@ -3220,10 +2877,8 @@ function buildReportHtml(report) {
       <section class="section">
         <h2>Orvex OSINT Fusion</h2>
         <div class="qr-card">
-          <img alt="QR code for Orvex OSINT Fusion" src="${qrUrl}">
           <div>
-            <strong>${escapeHtml(pdfText.scanAccess)}</strong>
-            <div>${escapeHtml(productUrl)}</div>
+            <a href="${productUrl}">${escapeHtml(productUrl)}</a>
             <p>${escapeHtml(pdfText.generatedBy(contactEmail))}</p>
           </div>
         </div>
@@ -3239,7 +2894,7 @@ function buildReportHtml(report) {
 
 function reportTable(rows) {
   return `<table>${rows
-    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${value}</td></tr>`)
+    .map(([label, value]) => `<tr><th>${escapeHtml(uiText(label))}</th><td>${trustedFragments.get(value) ?? escapeHtml(String(noteValue(label, value) ?? "n/a"))}</td></tr>`)
     .join("")}</table>`;
 }
 
@@ -3250,36 +2905,36 @@ function getPdfText(lang = "en") {
       emailReport: "Report rischio email",
       companyReport: "Report due diligence aziendale",
       walletReport: "Report rischio wallet",
-      personReport: "Report revisione identita",
+      personReport: "Report revisione identità",
       high: "Alta",
       medium: "Media",
       limited: "Limitata",
       classification: "OSINT LECITO / REVISIONE CLIENTE",
       domainPurpose: "Due diligence dominio",
-      emailPurpose: "Analisi identita email ed esposizione breach",
+      emailPurpose: "Analisi identità email ed esposizione a violazioni",
       companyPurpose: "Due diligence rischio azienda/fornitore",
       walletPurpose: "Revisione wallet ed esposizione blockchain",
-      personPurpose: "Revisione identita da contesto fornito dall'utente",
+      personPurpose: "Revisione identità da contesto fornito dall'utente",
       productLine: (purpose) => `Software di cyber intelligence e consulenza enterprise security. ${purpose} generata da Orvex OSINT Fusion.`,
-      entity: "ENTITA",
-      entityType: "TIPO ENTITA",
+      entity: "ENTITÀ",
+      entityType: "TIPO ENTITÀ",
       osintDomain: "DOMINIO OSINT",
       generated: "GENERATO",
       source: "FONTE",
       reportClass: "Classe report",
-      sourceConfidence: "Affidabilita fonti",
+      sourceConfidence: "Copertura dei controlli",
       sourcesCited: "Fonti citate",
       reviewStatus: "Stato revisione",
       humanReview: "Revisione umana richiesta",
       riskScore: "Punteggio rischio",
       executiveBriefing: "Briefing esecutivo",
       collectionCoverage: "Copertura raccolta",
-      deterministicFindings: "Finding deterministici",
+      deterministicFindings: "Riscontri delle regole",
       recommendedActions: "Azioni consigliate",
       reportDisclaimer: "Disclaimer report",
-      disclaimer: "Questo report e un briefing analitico OSINT generato da fonti pubbliche e segnali di provider configurati. Non e prova legale, output investigativo privato, sorveglianza, credit scoring, screening lavorativo o decisione compliance automatizzata. Azioni operative, legali, HR, creditizie, di sicurezza e compliance richiedono revisione umana, verifica delle fonti e giudizio professionale.",
+      disclaimer: "Questo report è un briefing analitico OSINT generato da fonti pubbliche e segnali di provider configurati. Non è prova legale, output investigativo privato, sorveglianza, credit scoring, screening lavorativo o decisione compliance automatizzata. Azioni operative, legali, HR, creditizie, di sicurezza e compliance richiedono revisione umana, verifica delle fonti e giudizio professionale.",
       technicalAppendix: "Appendice tecnica",
-      noFindings: "Nessun finding deterministico restituito.",
+      noFindings: "Nessun riscontro restituito dalle regole.",
       scanAccess: "Scansiona per accedere a Orvex OSINT Fusion",
       generatedBy: (email) => `Generato da Orvex Intelligence. Per consulenza enterprise security, incident response e servizi di cyber intelligence, contatta ${email}.`,
       footer: (productUrl, officialUrl, email) => `Generato da Orvex OSINT Fusion - ${productUrl} - ${officialUrl} - ${email} - Report OSINT lecito da fonti pubbliche.`,
@@ -3293,7 +2948,7 @@ function getPdfText(lang = "en") {
       httpSecurity: "Sicurezza HTTP",
       registryCompliance: "Registro / Compliance",
       collectedStatus: "Raccolto",
-      gapStatus: "Gap",
+      gapStatus: "Dato mancante",
       partialCollected: "Parziale / raccolto",
       dnsNoteOk: "Evidenze disponibili su risoluzione e autenticazione mail.",
       dnsNoteGap: "Nessuna evidenza DNS/mail restituita.",
@@ -3306,7 +2961,7 @@ function getPdfText(lang = "en") {
       rawEvidenceNote: "Conservata nel record caso dell'applicazione/database. Il PDF cliente sintetizza l'evidenza raw per evitare pagine di stampa sovradimensionate.",
       identityShield: "Identity Shield",
       mailDnsPosture: "Postura DNS mail",
-      breachExposure: "Esposizione breach",
+      breachExposure: "Esposizione a violazioni",
       domainHttpsPosture: "Postura HTTPS dominio",
       companyProfile: "Profilo azienda",
       domainPosture: "Postura dominio",
@@ -3314,7 +2969,7 @@ function getPdfText(lang = "en") {
       walletProfile: "Profilo wallet",
       onchainAccount: "Account on-chain",
       riskCoverage: "Copertura rischio",
-      identityReview: "Revisione identita",
+      identityReview: "Revisione identità",
       emailDomainContext: "Contesto email/dominio",
       dnsIntelligence: "Intelligence DNS",
       httpsSecurity: "Sicurezza HTTP/S",
@@ -3343,7 +2998,7 @@ function getPdfText(lang = "en") {
     generated: "GENERATED",
     source: "SOURCE",
     reportClass: "Report Class",
-    sourceConfidence: "Source Confidence",
+    sourceConfidence: "Check coverage",
     sourcesCited: "Sources Cited",
     reviewStatus: "Review Status",
     humanReview: "Human Review Required",
@@ -3409,17 +3064,7 @@ function localizeRiskLevel(value, lang = "en") {
 }
 
 function localizePdfSentence(value, lang = "en") {
-  if (lang !== "it") return value;
-  return String(value || "")
-    .replaceAll("HTTPS is available and the target responded successfully.", "HTTPS disponibile e target raggiunto correttamente.")
-    .replaceAll("SPF and DMARC records are present for mail authentication.", "Record SPF e DMARC presenti per l'autenticazione email.")
-    .replaceAll("Content-Security-Policy is not currently detected on the web surface.", "Content-Security-Policy non rilevata sulla superficie web.")
-    .replaceAll("X-Frame-Options or an equivalent frame-ancestors policy is not currently detected.", "X-Frame-Options o policy frame-ancestors equivalente non rilevata.")
-    .replaceAll("X-Content-Type-Options is not currently detected.", "X-Content-Type-Options non rilevato.")
-    .replaceAll("Deploy a Content-Security-Policy tailored to the application to reduce script injection exposure.", "Implementa una Content-Security-Policy adatta all'applicazione per ridurre l'esposizione a script injection.")
-    .replaceAll("Add X-Frame-Options or CSP frame-ancestors to reduce clickjacking exposure.", "Aggiungi X-Frame-Options o CSP frame-ancestors per ridurre il rischio di clickjacking.")
-    .replaceAll("Add X-Content-Type-Options: nosniff to prevent MIME type confusion.", "Aggiungi X-Content-Type-Options: nosniff per prevenire confusione MIME.")
-    .replaceAll("Track deterministic findings in the case file and preserve source snapshots for auditability.", "Traccia i finding deterministici nel fascicolo e conserva snapshot delle fonti per auditabilita.");
+  return lang === "it" ? resultToItalian(String(value || "")) : value;
 }
 
 function buildSourceMatrixHtml(osint, modules, text = getPdfText("en")) {
@@ -3431,14 +3076,13 @@ function buildSourceMatrixHtml(osint, modules, text = getPdfText("en")) {
     [text.collected, osint.collected_at ? new Date(osint.collected_at).toLocaleString() : "n/a", text.timestampNote]
   ];
 
-  const hasDns = Boolean(modules.dns || modules.mail_dns || modules.domain_posture?.modules?.dns);
-  const hasHttp = Boolean(modules.http || modules.domain_http || modules.domain_posture?.modules?.http);
-  const hasRegistry = Boolean(modules.rdap || modules.domain_posture?.modules?.rdap || modules.registry_screening || modules.vat_vies);
-  const coverageCards = [
-    [text.dnsMail, hasDns ? text.collectedStatus : text.gapStatus, hasDns ? text.dnsNoteOk : text.dnsNoteGap],
-    [text.httpSecurity, hasHttp ? text.collectedStatus : text.gapStatus, hasHttp ? text.httpNoteOk : text.httpNoteGap],
-    [text.registryCompliance, hasRegistry ? text.partialCollected : text.gapStatus, hasRegistry ? text.registryNoteOk : text.registryNoteGap]
-  ];
+  const labels = {
+    collected: text.collectedStatus, failed: text.gapStatus, rate_limited: fusionText("Limite raggiunto","Rate limited"),
+    not_configured: fusionText("Non configurata","Not configured"), not_applicable: fusionText("Non applicabile","Not applicable"),
+    not_offered: fusionText("Non inclusa","Not offered"),local_check: fusionText("Controllo locale","Local check")
+  };
+  const coverageCards = Object.entries(osint.coverage?.modules || {}).map(([name,status])=>
+    [moduleName(name),Object.hasOwn(labels,status)?labels[status]:text.gapStatus,""]);
 
   return `
     <div class="source-matrix">
@@ -3459,11 +3103,11 @@ function buildTechnicalAppendixHtml(osint, modules, text = getPdfText("en")) {
   const sources = Array.isArray(osint.sources_cited) ? osint.sources_cited : [];
   return `
     ${reportTable([
-      ["Entity", osint.email || osint.domain || osint.entity_value || "n/a"],
+      ["Entity", osint.entity_value || osint.email || osint.domain || "n/a"],
       [text.entityType, osint.entity_type || "domain"],
       [text.collected, osint.collected_at ? escapeHtml(new Date(osint.collected_at).toLocaleString()) : "n/a"],
-      [text.modulesExecuted, moduleNames.length ? moduleNames.map(escapeHtml).join("<br>") : "n/a"],
-      [text.sourcesCited, sources.length ? sources.map(escapeHtml).join("<br>") : "n/a"],
+      [text.modulesExecuted, htmlLines(moduleNames)],
+      [text.sourcesCited, htmlLines(sources)],
       [text.rawEvidence, text.rawEvidenceNote]
     ])}
   `;
@@ -3479,7 +3123,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
     const mailDns = modules.mail_dns || {};
     const domainHttp = modules.domain_http || {};
     const breach = modules.breach_exposure || {};
-    const breaches = Array.isArray(breach.breaches) ? breach.breaches : [];
+    const { records, documented, unverified, title, classes } = breachSummary(breach);
     return `
       <section class="section">
         <h2>${escapeHtml(text.identityShield)}</h2>
@@ -3500,8 +3144,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["MX Records", formatPlainList(mailDns.mx)],
           ["A Records", formatPlainList(mailDns.a)],
-          ["SPF", mailDns.spf?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["DMARC", mailDns.dmarc?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["SPF", observedBadge(mailDns,mailDns.spf?.length,"spf","Present")],
+          ["DMARC", observedBadge(mailDns,mailDns.dmarc?.length,"dmarc","Present")],
           ["Module Status", mailDns.ok ? badgePlain("OK") : badgePlain("Failed", "fail")]
         ])}
       </section>
@@ -3511,9 +3155,10 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Source", "Have I Been Pwned"],
           ["Module Status", !breach.configured ? badgePlain("Not configured", "warn") : breach.ok ? badgePlain("OK") : badgePlain("Failed", "fail")],
-          ["Breach Count", breach.ok ? String(breach.breach_count || 0) : "n/a"],
-          ["Top Breaches", breaches.length ? breaches.slice(0, 8).map((item) => escapeHtml(item.title || item.name || "Unknown breach")).join("<br>") : "n/a"],
-          ["Data Classes", formatPlainList([...new Set(breaches.flatMap((item) => item.data_classes || []))])],
+          ["Breach Count", breach.ok ? String(documented.length) : "n/a"],
+          ["Unverified Records", breach.ok ? String(unverified) : "n/a"],
+          ["Top Breaches", htmlLines([...documented, ...records.filter(item => !documented.includes(item))].slice(0, 8).map(title))],
+          ["Data Classes", formatPlainList(classes)],
           ["Error", breach.error || "n/a"]
         ])}
       </section>
@@ -3523,9 +3168,9 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Status Code", domainHttp.status_code ?? "n/a"],
           ["Final URL", domainHttp.final_url || "n/a"],
-          ["HTTPS", domainHttp.has_https ? badgePlain("Confirmed") : badgePlain("Missing", "fail")],
-          ["HSTS", domainHttp.security_headers?.hsts ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["CSP", domainHttp.security_headers?.content_security_policy ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["HTTPS", observedBadge(domainHttp,domainHttp.has_https,"","Confirmed")],
+          ["HSTS", observedBadge(domainHttp,domainHttp.security_headers?.hsts,"","Present")],
+          ["CSP", observedBadge(domainHttp,domainHttp.security_headers?.content_security_policy,"","Present")],
           ["Server", domainHttp.security_headers?.server || "n/a"]
         ])}
       </section>
@@ -3558,8 +3203,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
           ["Domain Risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`],
           ["A Records", formatPlainList(domainModules.dns?.a)],
           ["MX Records", formatPlainList(domainModules.dns?.mx)],
-          ["HTTPS", domainModules.http?.checks?.has_https ? badgePlain("Confirmed") : badgePlain("Missing", "warn")],
-          ["DMARC", domainModules.dns?.dmarc?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["HTTPS", observedBadge(domainModules.http,domainModules.http?.checks?.has_https,"","Confirmed")],
+          ["DMARC", observedBadge(domainModules.dns,domainModules.dns?.dmarc?.length,"dmarc","Present")],
           ["RDAP Registrar", domainModules.rdap?.registrar || "n/a"],
           ["Error", domainPosture.error || "n/a"]
         ])}
@@ -3571,13 +3216,13 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
           ["VIES VAT", vatVies.vat_provided ? (vatVies.ok ? (vatVies.valid ? badgePlain("Valid") : badgePlain("Invalid", "fail")) : badgePlain("Unavailable", "warn")) : badgePlain("Not provided", "warn")],
           ["VIES Name", vatVies.name || "n/a"],
           ["VIES Request Date", vatVies.request_date || "n/a"],
-          ["Registry Verification", registry.configured ? (registry.ok ? badgePlain("Matched") : badgePlain("No match", "warn")) : badgePlain("Business plan", "warn")],
+          ["Registry Verification", registry.configured ? (registry.ok ? badgePlain("Matched") : badgePlain("Not verified", "warn")) : badgePlain("Not configured", "warn")],
           ["Registry Provider", registry.provider || "n/a"],
           ["Registry Matches", registry.match_count ?? "n/a"],
           ["Best Registry Match", registry.best_match?.name || "n/a"],
           ["Jurisdiction", registry.best_match?.jurisdiction_code || "n/a"],
           ["Registry Status", registry.best_match?.current_status || "n/a"],
-          ["Sanctions Screening", sanctions.configured ? badgePlain("Configured") : badgePlain("Business plan", "warn")],
+          ["Sanctions Screening", sanctions.configured ? badgePlain("Configured") : badgePlain("Not offered", "warn")],
           ["Registry Note", registry.note || registry.error || "n/a"],
           ["Sanctions Note", sanctions.note || sanctions.error || "n/a"]
         ])}
@@ -3595,8 +3240,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Address", profile.address || report.entityValue || "n/a"],
           ["Format", profile.format || "n/a"],
-          ["Chain", profile.chain || "ethereum"],
-          ["Chain ID", profile.chain_id || "1"],
+          ["Chain", profile.chain || "n/a"],
+          ["Chain ID", profile.chain_id || "n/a"],
           ["Checksum", profile.checksum_verified ? badgePlain("Verified") : badgePlain("Not enforced", "warn")]
         ])}
       </section>
@@ -3605,11 +3250,11 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         <h2>${escapeHtml(text.onchainAccount)}</h2>
         ${reportTable([
           ["Provider", account.provider || "Etherscan V2"],
-          ["Module Status", account.configured ? (account.ok ? badgePlain("OK") : badgePlain("Failed", "fail")) : badgePlain("API key needed", "warn")],
-          ["Native Balance", `${account.native_balance_eth ?? "n/a"} ETH`],
+          ["Module Status", walletStatus(account,badgePlain)],
+          ["Native Balance", walletBalance(account)],
           ["Transaction Sample", account.transaction_count_sample ?? "n/a"],
-          ["First Seen", account.first_seen || "n/a"],
-          ["Last Seen", account.last_seen || "n/a"],
+          ["Oldest in Sample", account.oldest_in_sample || "n/a"],
+          ["Newest in Sample", account.newest_in_sample || "n/a"],
           ["Error", account.error || "n/a"]
         ])}
       </section>
@@ -3617,9 +3262,9 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
       <section class="section">
         <h2>${escapeHtml(text.riskCoverage)}</h2>
         ${reportTable([
-          ["Risk Feed", riskFeed.configured ? badgePlain("Configured") : badgePlain("Business plan", "warn")],
+          ["Risk Feed", riskFeed.configured ? badgePlain("Configured") : badgePlain("Not offered", "warn")],
           ["Provider", riskFeed.provider || "Wallet risk feed"],
-          ["Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Available with licensed provider"],
+          ["Coverage", riskFeed.configured ? "Sanctions / abuse screening" : "Not covered by this report"],
           ["Note", riskFeed.note || riskFeed.error || "n/a"]
         ])}
       </section>
@@ -3635,7 +3280,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
       <section class="section">
         <h2>${escapeHtml(text.identityReview)}</h2>
         ${reportTable([
-          ["Name", profile.name || report.entityValue || "n/a"],
+          [fusionText("Nome dichiarato","Declared name"), profile.name_basis==="declared" ? profile.name : "n/a"],
           ["Email", profile.email || "Not provided"],
           ["Domain", profile.domain || "Not provided"],
           ["Private Data", profile.private_data_collected ? badgePlain("Collected", "fail") : badgePlain("No")]
@@ -3666,8 +3311,8 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
           ["A Records", formatPlainList(dns.a)],
           ["MX Records", formatPlainList(dns.mx)],
           ["NS Records", formatPlainList(dns.ns)],
-          ["SPF", dns.spf?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["DMARC", dns.dmarc?.length ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["SPF", observedBadge(dns,dns.spf?.length,"spf","Present")],
+          ["DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")],
           ["Module Status", dns.ok ? badgePlain("OK") : badgePlain("Failed", "fail")]
         ])}
       </section>
@@ -3677,11 +3322,11 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         ${reportTable([
           ["Status Code", http.https?.status_code ?? http.http?.status_code ?? "n/a"],
           ["Final URL", http.https?.final_url || http.http?.final_url || "n/a"],
-          ["HTTPS", http.checks?.has_https ? badgePlain("Confirmed") : badgePlain("Missing", "fail")],
-          ["HSTS", http.checks?.has_hsts ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["CSP", http.checks?.has_content_security_policy ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["X-Frame-Options", http.checks?.has_x_frame_options ? badgePlain("Present") : badgePlain("Missing", "warn")],
-          ["X-Content-Type-Options", http.checks?.has_x_content_type_options ? badgePlain("Present") : badgePlain("Missing", "warn")],
+          ["HTTPS", observedBadge(http,http.checks?.has_https,"","Confirmed")],
+          ["HSTS", observedBadge(http,http.checks?.has_hsts,"","Present")],
+          ["CSP", observedBadge(http,http.checks?.has_content_security_policy,"","Present")],
+          ["X-Frame-Options", observedBadge(http,http.checks?.has_x_frame_options,"","Present")],
+          ["X-Content-Type-Options", observedBadge(http,http.checks?.has_x_content_type_options,"","Present")],
           ["Server", http.security_headers?.server || "n/a"]
         ])}
       </section>
@@ -3703,6 +3348,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
 }
 
 function buildRecommendations(report, modules, findings) {
+  if (report.osintData?.coverage?.complete !== true) return [fusionText("Verificare le fonti non disponibili prima di prendere decisioni.","Verify unavailable sources independently before making decisions.")];
   const recommendations = [];
   const isEmailReport = (report.entityType || "").toLowerCase() === "email";
   const isCompanyReport = (report.entityType || "").toLowerCase() === "company";
@@ -3714,7 +3360,7 @@ function buildRecommendations(report, modules, findings) {
     const domainHttp = modules.domain_http || {};
     const breach = modules.breach_exposure || {};
     if (!breach.configured) recommendations.push("Configure HIBP_API_KEY server-side to enable breach exposure checks.");
-    if (breach.ok && breach.breach_count > 0) recommendations.push("Prioritize credential rotation and MFA review for accounts tied to this email address.");
+    if (breach.ok && breachSummary(breach).documented.length) recommendations.push("Prioritize credential rotation and MFA review for accounts tied to this email address.");
     if (identity.is_consumer_email_domain) recommendations.push("Treat consumer mailbox providers as weaker evidence for corporate identity unless independently verified.");
     if (identity.is_disposable_domain) recommendations.push("Reject or manually review disposable email addresses in onboarding and vendor workflows.");
     if (identity.is_role_account) recommendations.push("Confirm ownership and business context before trusting role-based mailboxes.");
@@ -3790,11 +3436,23 @@ function buildRecommendations(report, modules, findings) {
 
 function formatPlainList(values) {
   if (!Array.isArray(values) || values.length === 0) return "n/a";
-  return values.slice(0, 10).map((value) => escapeHtml(value)).join("<br>");
+  return htmlLines(values.slice(0, 10));
+}
+
+function htmlLines(values) {
+  if (!values.length) return "n/a";
+  const fragment = {};
+  trustedFragments.set(fragment, values.map(v => escapeHtml(String(v))).join("<br>"));
+  return fragment;
+}
+
+function observedBadge(module, present, record, positive) {
+  if (!module?.ok || (record && module.record_errors?.[record])) return badgeHtml(fusionText("Non verificato","Not verified"),"warn");
+  return present ? badgeHtml(positive) : badgeHtml(fusionText("Non rilevato","Not detected"),"warn");
 }
 
 function badgePlain(label, tone = "") {
-  return `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
+  return badgeHtml(label, tone);
 }
 
 function setDebug({ endpoint, status, raw, error }) {
@@ -3890,7 +3548,7 @@ async function loadSavedCaseReport(caseId) {
       entity_type: content.entity_type || osintData.entity_type || "domain",
       case_id: report.case_id,
       report_id: report.id,
-      risk_score: content.risk_score ?? osintData.risk?.risk_score ?? 0,
+      risk_score: content.risk_score ?? osintData.risk?.risk_score ?? "n/a",
       summary: report.ai_summary || content.summary || "Saved report loaded from Supabase.",
       osint_data: osintData
     };
