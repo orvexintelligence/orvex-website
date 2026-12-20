@@ -58,7 +58,7 @@ test("a person's verified exposure is documented against the email, not the name
 test("the globe is procedural and no image is distributed with it",()=>{
   const fs=require("node:fs"),path=require("node:path"),root=path.join(__dirname,"../osint-fusion");
   assert.deepEqual(fs.readdirSync(path.join(root,"vendor")).sort(),[".gitattributes","LICENSE","NOTICE.md","three.module.js"]);
-  for(const name of ["three-scene.js","global-scene.js","orbital-loader.js","index.html","app.js","vendor/NOTICE.md","vendor/.gitattributes"])
+  for(const name of ["three-scene.js","evidence-map.js","orbital-loader.js","index.html","app.js","vendor/NOTICE.md","vendor/.gitattributes"])
     assert.doesNotMatch(fs.readFileSync(path.join(root,name),"utf8"),/earth_atmos|TextureLoader|\.jpe?g/i);
 });
 test("only evidence-backed infrastructure coordinates",()=>{

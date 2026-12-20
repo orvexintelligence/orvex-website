@@ -27,6 +27,6 @@ const server=http.createServer((req, res) => {
   const file = path.resolve(root, "."+(route === "/" ? "/index.html" : route));
   if (!file.startsWith(root+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return json(404,{});
   res.setHeader("Content-Type",mime[path.extname(file)]||"application/octet-stream");
-  if (file === path.join(root,"index.html")) return res.end(fs.readFileSync(file,"utf8").replace("connect-src 'self' https://orvex-osint-fusion-api.onrender.com;", "connect-src 'self';").replace("<body>",'<body><div style="background:#173449;color:white;text-align:center;padding:6px">Anteprima locale · dati simulati · pagamenti disattivati</div>'));
+  if (file === path.join(root,"index.html")) return res.end(fs.readFileSync(file,"utf8").replace("connect-src 'self' https://orvex-osint-fusion-api.onrender.com;", "connect-src 'self';").replace("<body>",'<body><style>.local-note{position:fixed;left:14px;bottom:8px;z-index:30;pointer-events:none;padding:2px 12px;border-radius:99px;background:#173449;color:white;font-size:12px}@media(max-width:760px){.local-note{left:auto;right:14px;top:52px;bottom:auto}}</style><div class="local-note">Anteprima locale · dati simulati · pagamenti disattivati</div>'));
   fs.createReadStream(file).pipe(res);
 }).listen(port,"127.0.0.1",()=>process.send?.(server.address().port));

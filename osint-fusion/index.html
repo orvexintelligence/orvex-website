@@ -3,425 +3,255 @@
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://orvex-osint-fusion-api.onrender.com; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self' https://checkout.stripe.com">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#020611" />
     <style>html[hidden] { display: none !important; }</style>
     <script src="frame-guard.js"></script>
     <title>Orvex OSINT Fusion</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=139" />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css?v=200" />
   </head>
   <body>
-    <canvas id="orvexGlobal3d" aria-hidden="true"></canvas>
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-mark">OX</div>
-        <div>
-          <div class="brand-name">Orvex</div>
-          <div class="brand-subtitle">OSINT Fusion</div>
+    <canvas id="orvex3d" aria-hidden="true"></canvas>
+    <div class="haze" aria-hidden="true"></div>
+
+    <header class="top">
+      <button class="brand nav-home" type="button" aria-label="Orvex OSINT Fusion">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="9"/><ellipse cx="20" cy="20" rx="18" ry="6.5" transform="rotate(-28 20 20)"/><circle class="dot" cx="35" cy="11.4" r="2.6"/></svg>
+        <span><b>Orvex</b> OSINT Fusion</span>
+      </button>
+      <nav class="glass pill" aria-label="Primary">
+        <button class="nav-item" type="button" data-target="analyze">Analyze</button>
+        <button class="nav-item" type="button" data-target="cases">Dossier</button>
+        <button class="nav-item" type="button" data-target="sources">Sources</button>
+        <button class="nav-item" type="button" data-target="pricing">Packages</button>
+      </nav>
+      <div class="tools">
+        <span class="session-location" id="sessionLocation" hidden>Session locality verified</span>
+        <button class="link wide" id="restoreTop" type="button">Restore access</button>
+        <button class="chip quota" id="quotaChip" type="button" hidden></button>
+        <div class="language-switch" role="group" aria-label="Language selector">
+          <button class="selected" data-lang="en" type="button" lang="en" title="English">EN</button>
+          <button data-lang="it" type="button" lang="it" title="Italiano">IT</button>
         </div>
       </div>
-      <nav class="nav" aria-label="Primary">
-        <button class="nav-item active" data-target="dashboard" title="Overview">
-          <span class="icon">◆</span><span>Overview</span>
-        </button>
-        <button class="nav-item" data-target="analyze" title="Analyze">
-          <span class="icon">▣</span><span>Analyze</span>
-        </button>
-        <button class="nav-item" data-target="cases" title="Cases">
-          <span class="icon">□</span><span>Investigations</span>
-        </button>
-        <button class="nav-item" data-target="sources" title="Sources">
-          <span class="icon">◫</span><span>Sources</span>
-        </button>
-        <button class="nav-item" data-target="pricing" title="Pricing">
-          <span class="icon">◎</span><span>Pricing</span>
-        </button>
-      </nav>
-    </aside>
+    </header>
 
-    <main class="app" id="dashboard">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">Orvex Intelligence Platform</p>
+    <main id="dashboard">
+      <section id="analyze" class="home">
+        <div class="intro">
+          <h1>Open-source signals, turned into risk intelligence.</h1>
+          <p>Domains, emails, companies, wallets and identities, with every finding tied to the source that proves it.</p>
         </div>
-        <div class="top-actions">
-          <div class="language-switch" aria-label="Language selector">
-            <button class="selected" data-lang="en" type="button">ENG</button>
-            <button data-lang="it" type="button">ITA</button>
+
+        <div class="lenses" role="group" aria-label="Entity type">
+          <button class="lens" type="button" data-type="domain"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Domain</span></button>
+          <button class="lens" type="button" data-type="email"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 7.500 8 6 8-6"/></svg><span>Email</span></button>
+          <button class="lens" type="button" data-type="company"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l7-4v16M11 10l9 2.500V20M2.500 20h19M7 10v.1M7 14v.1M15 15v.1"/></svg><span>Company</span></button>
+          <button class="lens" type="button" data-type="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.500h14.500A1.500 1.500 0 0 1 20 9v9a1.500 1.500 0 0 1-1.500 1.500H5.500A1.500 1.500 0 0 1 4 18zM4 7.500 15 4v3.500M16.500 13.500h.1"/></svg><span>Wallet</span></button>
+          <button class="lens" type="button" data-type="person"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20c1-4 4-6 7.500-6s6.500 2 7.500 6"/></svg><span>Identity</span></button>
+        </div>
+
+        <div class="console glass input-row" id="console">
+          <select id="entityType" aria-label="Entity type">
+            <option value="domain" selected>Domain</option>
+            <option value="email">Email - Identity Shield</option>
+            <option value="company">Company</option>
+            <option value="wallet">Wallet</option>
+            <option value="person">Identity Review</option>
+          </select>
+          <div class="field">
+            <label for="entityInput" id="entityLabel">Domain</label>
+            <input id="entityInput" value="" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" />
           </div>
-          <span class="session-location" id="sessionLocation" hidden>Session locality verified</span>
-          <button class="ghost-button pdf-button" id="exportReport" type="button" hidden disabled>Export PDF</button>
-          <button class="ghost-button access-button" id="requestAccessTop" type="button" hidden>Request access</button>
+          <div class="field extra">
+            <label for="companyDomainInput">Official domain</label>
+            <input id="companyDomainInput" value="" autocomplete="off" autocapitalize="none" spellcheck="false" hidden />
+          </div>
+          <div class="field extra">
+            <label for="companyVatInput">EU VAT number</label>
+            <input id="companyVatInput" autocomplete="off" spellcheck="false" hidden />
+          </div>
+          <div class="consent" id="legalGuard" title="Required before analysis">
+            <input id="lawfulUseConsent" type="checkbox" autocomplete="off" aria-describedby="consentTerms" />
+            <div><label for="lawfulUseConsent">Lawful OSINT use only</label>
+              <small id="consentTerms"><span>I accept</span> <a href="legal/privacy.html" target="_blank" rel="noopener">Privacy</a>, <a href="legal/terms.html" target="_blank" rel="noopener">Terms</a> <span>and</span> <a href="legal/acceptable-use.html" target="_blank" rel="noopener">Acceptable Use</a></small></div>
+          </div>
+          <button class="go" id="runSearch" type="button">Run analysis</button>
         </div>
-      </header>
 
-      <section class="orbital-stage" aria-label="3D intelligence network">
-        <canvas id="orvex3d"></canvas>
-        <div class="stage-vignette"></div>
-        <div class="stage-live"><i></i><span>ORBITAL VIEW</span></div>
-        <div class="stage-copy">
-          <p class="eyebrow"><i></i><span>PUBLIC-SOURCE RISK INTELLIGENCE</span></p>
-          <h2><span class="line1">ORVEX</span><span class="line2">OSINT FUSION</span></h2>
-          <p id="heroIntro">
-            Transform open-source signals into executive-grade risk intelligence for domains, identities, companies, and wallets with defensible scoring and evidence-ready reports.
-          </p>
+        <div class="running" id="analysisProgress" aria-hidden="true">
+          <div class="count" id="progressPercent">0%</div>
+          <p class="sr" id="progressLabel" role="status">Standby</p>
+          <ol id="progressSteps" aria-hidden="true"><li>Contacting the service</li><li id="progressSources">Reading public sources</li><li>Preparing the briefing</li><li>Dossier ready</li></ol>
+          <button class="ghost" id="stopAnalysis" type="button">Stop</button>
         </div>
-        <div class="stage-telemetry" aria-label="Signal telemetry">
-          <div><span>SOURCES</span><strong>Live OSINT</strong></div>
-          <div><span>OUTPUT</span><strong>Risk memo</strong></div>
-          <div><span>CONTROL</span><strong>Audit ready</strong></div>
-        </div>
+        <p class="free">One free scan, no registration required.</p>
       </section>
 
-      <section class="search-band" id="analyze">
-        <div class="search-box">
-          <label for="entityInput">Entity lookup</label>
-          <div class="input-row">
-            <input id="entityInput" value="" placeholder="example.com" autocomplete="off" />
-            <input id="companyDomainInput" class="company-domain-input" value="" autocomplete="off" aria-label="Official company domain" hidden />
-            <input id="companyVatInput" class="company-vat-input" autocomplete="off" aria-label="Company VAT number" hidden />
-            <select id="entityType" aria-label="Entity type">
-              <option value="domain" selected>Domain</option>
-              <option value="email">Email - Identity Shield</option>
-              <option value="company">Company</option>
-              <option value="wallet">Wallet</option>
-              <option value="person">Identity Review</option>
-            </select>
-            <label class="legal-inline" id="legalGuard" title="Required before analysis">
-              <input id="lawfulUseConsent" type="checkbox" />
-              <span>Legal OK</span>
-            </label>
-            <button class="primary-button" id="runSearch">Run analysis</button>
-            <button class="ghost-button pdf-button result-pdf-button" id="exportReportSearch" type="button" hidden disabled>Export PDF</button>
-            <button class="ghost-button stop-button" id="stopAnalysis" type="button">Stop</button>
-            <button class="ghost-button new-case-button" id="newCase" type="button">New case</button>
-          </div>
-          <p class="legal-mini">
-            Required before analysis: lawful OSINT use only. By checking Legal OK you accept Privacy Policy, Terms, and Acceptable Use Policy.
-          </p>
-          <div class="api-status" id="apiStatus" role="status" hidden>System status: <span id="apiTarget">operational</span></div>
-          <div class="analysis-progress" id="analysisProgress" aria-hidden="true">
-            <div class="progress-meta">
-              <span id="progressLabel">Standby</span>
-              <strong id="progressPercent">0%</strong>
+      <section id="cases" class="deck">
+        <div class="verdict dossier">
+          <div class="who">
+            <p class="kind" id="dossierKind"></p>
+            <h2 id="dossierName" tabindex="-1"></h2>
+            <p class="sum" id="dossierSummary"></p>
+            <div class="acts">
+              <button class="go" id="exportReportSearch" type="button" hidden disabled>Export PDF</button>
+              <button class="ghost" id="newCase" type="button">New case</button>
             </div>
-            <div class="progress-track"><i id="progressBar"></i></div>
           </div>
+          <div class="dial" id="riskOrb">
+            <div id="riskDial" aria-hidden="true"></div>
+            <p><strong id="riskScore"></strong><span id="riskScoreLabel"></span></p>
+          </div>
+          <dl class="facts">
+            <div><dt>Source coverage</dt><dd id="sourceCount"></dd></div>
+            <div><dt>Linked signals</dt><dd id="linkedCount"></dd></div>
+            <div><dt>Dated events</dt><dd id="eventCount"></dd></div>
+          </dl>
         </div>
-        <div class="confidence">
-          <span>Source coverage</span>
-          <strong id="confidenceValue"></strong>
-          <div class="meter"><i style="width: 82%"></i></div>
+
+        <div class="tabs glass pill" role="group" aria-label="Dossier sections">
+          <button type="button" data-tab="map">Map</button><button type="button" data-tab="memo">Memo</button><button type="button" data-tab="sources">Sources</button><button type="button" data-tab="threat">Risk</button>
         </div>
-      </section>
 
-      <section class="panel debug-panel" id="debugPanel" hidden>
-        <div class="panel-header">
-          <div>
-            <p class="eyebrow">Diagnostic trace</p>
-            <h2>Analysis response</h2>
-          </div>
-          <button class="ghost-button pdf-button compact" id="exportReportInline" type="button">Export PDF</button>
-        </div>
-        <div class="debug-grid">
-          <div><span>Endpoint</span><strong id="debugEndpoint">-</strong></div>
-          <div><span>Status HTTP</span><strong id="debugStatus">-</strong></div>
-          <div><span>JS Error</span><strong id="debugError">-</strong></div>
-        </div>
-        <pre id="debugRaw">{}</pre>
-      </section>
-
-      <section class="osint-results" id="sources">
-        <article class="panel osint-card">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">DNS intelligence</p>
-              <h2>Resolution & mail posture</h2>
-            </div>
-          </div>
-          <div class="osint-list" id="dnsResults">
-            <div class="empty-state">Run an analysis to populate DNS records.</div>
-          </div>
-        </article>
-
-        <article class="panel osint-card">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">HTTP/S security</p>
-              <h2>Headers & transport</h2>
-            </div>
-          </div>
-          <div class="osint-list" id="httpResults">
-            <div class="empty-state">Run an analysis to inspect HTTP security headers.</div>
-          </div>
-        </article>
-
-        <article class="panel osint-card">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">RDAP registry</p>
-              <h2>Registration data</h2>
-            </div>
-          </div>
-          <div class="osint-list" id="rdapResults">
-            <div class="empty-state">Run an analysis to inspect RDAP registration data.</div>
-          </div>
-        </article>
-      </section>
-
-      <section class="kpi-grid">
-        <article>
-          <span>Live modules</span>
-          <strong id="liveModuleCount"></strong>
-          <em id="liveModuleLabel"></em>
-        </article>
-        <article>
-          <span>Linked signals</span>
-          <strong id="linkedCount"></strong>
-          <em>Updated per scan</em>
-        </article>
-        <article>
-          <span>Risk score</span>
-          <div class="risk-orb" id="riskOrb" style="--risk: 0">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="risk-track" cx="60" cy="60" r="48"></circle>
-              <circle class="risk-progress" cx="60" cy="60" r="48"></circle>
-            </svg>
-            <strong id="riskScore"></strong>
-          </div>
-          <em id="riskScoreLabel"></em>
-        </article>
-        <article>
-          <span>Sources checked</span>
-          <strong id="sourceCount"></strong>
-          <em id="sourceLabel"></em>
-        </article>
-      </section>
-
-      <section class="workspace" id="cases">
-        <div class="main-column">
-          <section class="panel dossier">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Current dossier</p>
-                <h2 id="dossierName"></h2>
-              </div>
-              <span class="risk-pill" id="riskPill">Elevated risk</span>
-            </div>
-            <p id="dossierSummary"></p>
-            <div class="tags" id="tags"></div>
-          </section>
-
-          <section class="panel graph-panel">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Relationship graph</p>
-                <h2>Entity network</h2>
-              </div>
-              <div class="segmented">
-                <button id="intelMap" class="selected">Map</button>
-                <button id="intelTable">Table</button>
-              </div>
-            </div>
-            <div class="intel-tools">
+        <div class="grid">
+          <article class="glass panel map graph-panel" data-pane="map">
+            <header>
+              <h3>Evidence map</h3>
+              <div class="seg"><button id="intelMap" type="button" class="selected">3D</button><button id="intelTable" type="button">Table</button></div>
               <select id="intelFilter" aria-label="Filter"></select>
-              <button id="intelOut" title="Zoom out">−</button>
-              <button id="intelReset" title="Reset zoom">1:1</button>
-              <button id="intelIn" title="Zoom in">+</button>
-            </div>
-            <p id="intelLegend"></p>
-            <div class="graph" id="graph" aria-label="Entity relationship graph" tabindex="0"></div>
-            <div id="intelDetails" aria-live="polite"></div>
-            <p id="intelGeo"></p>
-            <div class="intel-tools">
-              <button id="intelJson" title="Export JSON">JSON ↓</button>
-              <button id="intelCsv" title="Export CSV">CSV ↓</button>
-            </div>
-          </section>
-          <section class="panel">
-            <div class="panel-header"><h2>Threat Intelligence Center</h2></div>
-            <div id="intelThreat"></div>
-          </section>
+              <div class="seg zoom"><button id="intelOut" type="button" title="Zoom out">−</button><button id="intelReset" type="button" title="Reset zoom">1:1</button><button id="intelIn" type="button" title="Zoom in">+</button></div>
+            </header>
+            <div class="stage" id="graph" role="group" aria-label="Entity relationship graph"></div>
+            <footer>
+              <div class="proof" id="intelDetails" aria-live="polite" tabindex="0"></div>
+              <div class="save"><button class="ghost" id="intelJson" type="button" title="Export JSON">JSON</button><button class="ghost" id="intelCsv" type="button" title="Export CSV">CSV</button></div>
+            </footer>
+            <p class="fine" id="intelLegend"></p>
+          </article>
 
-          <section class="panel">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Analyst timeline</p>
-                <h2>Signals and events</h2>
-              </div>
-            </div>
-            <div class="timeline" id="timeline"></div>
-          </section>
-        </div>
-
-        <div class="side-column">
-          <section class="panel risk-panel">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Risk model</p>
-                <h2>Indicators</h2>
-              </div>
-            </div>
-            <div id="indicators"></div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Report preview</p>
-                <h2>Briefing memo</h2>
-              </div>
-            </div>
+          <article class="glass panel memo-panel" data-pane="memo">
+            <header><h3>Briefing memo</h3><span class="chip" id="briefingSource" hidden></span></header>
             <div class="memo" id="memo"></div>
+            <p class="fine">Needs human review before any decision.</p>
+          </article>
+
+          <article class="glass panel threat" data-pane="threat">
+            <header><h3>Threat Intelligence Center</h3></header>
+            <div id="intelThreat"></div>
+          </article>
+
+          <article class="glass panel time" data-pane="map">
+            <header><h3>Timeline</h3></header>
+            <div id="timeline"></div>
+          </article>
+
+          <section class="glass panel evidence" id="sources" data-pane="sources" aria-label="Sources">
+            <article class="osint-card"><h3></h3><p class="eyebrow"></p><div id="dnsResults"></div></article>
+            <article class="osint-card"><h3></h3><p class="eyebrow"></p><div id="httpResults"></div></article>
+            <article class="osint-card"><h3></h3><p class="eyebrow"></p><div id="rdapResults"></div></article>
           </section>
 
-          <section class="panel">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Analyst guidance</p>
-                <h2>Recommendations</h2>
-              </div>
-            </div>
-            <ul class="recommendation-list" id="recommendations">
-              <li>Run an analysis to generate operational recommendations.</li>
-            </ul>
-          </section>
-
-          <section class="panel">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Compliance</p>
-                <h2>Audit trail</h2>
-              </div>
-            </div>
-            <ul class="audit" id="audit"></ul>
+          <section class="audit" data-pane="sources">
+            <div><h3>Source status</h3><div id="indicators"></div></div>
+            <div><h3>Audit trail</h3><ul id="audit"></ul><div class="fine" id="intelGeo"></div></div>
           </section>
         </div>
       </section>
 
-      <section class="pricing-section" id="pricing">
-        <div class="pricing-head">
-          <p class="eyebrow">Commercial access</p>
-          <h2>Plans for OSINT Fusion</h2>
-          <p>One free scan, no registration required.</p>
-          <p>One-time payment. No automatic renewal or rollover.</p>
-          <div class="billing-toggle" aria-label="Billing options">
-            <button class="selected" data-billing="monthly">Monthly</button>
-            <button data-billing="annual">Annual - save 16.7%</button>
-          </div>
+      <section id="pricing" class="pricing">
+        <h2>Choose how much intelligence you need.</h2>
+        <p class="lead">One-time payment. No automatic renewal or rollover.</p>
+        <div class="seg billing-toggle" role="group" aria-label="Billing options">
+          <button type="button" class="selected" data-billing="monthly">1 month</button>
+          <button type="button" data-billing="annual">12 months, save 16.7%</button>
         </div>
-        <div class="pricing-grid">
-          <article class="price-card">
-            <span>Starter</span>
-            <strong data-monthly="€29" data-annual="€290">€29</strong>
-            <em>once for 1 month</em>
-            <p>For solo analysts and early validation.</p>
-            <ul>
-              <li>100 analyses per purchase month</li>
-              <li>Local briefing; AI analysis when available</li>
-              <li>PDF export</li>
-            </ul>
-            <button class="ghost-button activate-plan" data-plan="starter" type="button">Attiva</button>
+        <div class="slabs pricing-grid">
+          <article class="slab glass price-card">
+            <h3>Starter</h3><p>For solo analysts and early validation.</p>
+            <p class="price"><strong data-monthly="€29" data-annual="€290">€29</strong><em>One-time payment · 1 month of access</em></p>
+            <p class="quota-line"><b>100</b> <span>analyses per monthly period</span></p>
+            <ul><li>Local briefing; AI analysis when available</li><li>PDF export</li></ul>
+            <button class="ghost big activate-plan" data-plan="starter" type="button">Activate</button>
           </article>
-          <article class="price-card featured">
-            <span>Pro</span>
-            <strong data-monthly="€59" data-annual="€590">€59</strong>
-            <em>once for 1 month</em>
-            <p>For teams that need supplier and domain due diligence.</p>
-            <ul>
-              <li>Everything in Starter</li>
-              <li>500 analyses per purchase month</li>
-              <li>PDF export</li>
-            </ul>
-            <button class="primary-button activate-plan" data-plan="pro" type="button">Attiva</button>
+          <article class="slab glass price-card pro">
+            <h3>Pro</h3><p>For teams that need supplier and domain due diligence.</p>
+            <p class="price"><strong data-monthly="€59" data-annual="€590">€59</strong><em>One-time payment · 1 month of access</em></p>
+            <p class="quota-line"><b>500</b> <span>analyses per monthly period</span></p>
+            <ul><li>Everything in Starter</li><li>PDF export</li></ul>
+            <button class="go big activate-plan" data-plan="pro" type="button">Activate</button>
           </article>
         </div>
-        <p id="salesSuspended" role="status">Purchases temporarily suspended</p>
-        <section id="guestPlanSummary" aria-live="polite" hidden>
-          <h3 id="guestPlanName"></h3><p id="guestPlanUsage"></p>
+        <div class="halt">
+          <span id="salesSuspended" role="status">Purchases temporarily suspended</span>
+          <button type="button" class="link" id="restorePurchase">Restore purchased access</button>
+          <a class="link" id="portalLogin" hidden target="_blank" rel="noopener noreferrer">Stripe: billing portal</a>
+        </div>
+        <section class="glass plan" id="guestPlanSummary" aria-live="polite" hidden>
+          <h3 id="guestPlanName"></h3>
+          <div class="bar" aria-hidden="true"><i id="guestPlanBar"></i></div>
+          <p id="guestPlanUsage"></p>
           <select id="packageChoice" hidden aria-label="Package"></select>
-          <button type="button" class="ghost-button" id="guestManage">Manage or cancel subscription</button>
+          <button type="button" class="ghost" id="guestManage">Manage or cancel subscription</button>
         </section>
-        <button type="button" class="ghost-button" id="restorePurchase">Restore purchased access</button>
-        <a id="portalLogin" hidden target="_blank" rel="noopener noreferrer">Stripe: billing portal</a>
-        <p class="legal-note">
-          OSINT Fusion provides lawful open-source intelligence and security posture analysis. It does not perform unauthorized access,
-          exploitation, surveillance, or private-data collection.
-        </p>
       </section>
 
-      <section class="legal-section" id="legal">
-        <article class="panel legal-panel">
-          <div class="legal-head">
-            <div>
-              <p class="eyebrow">Legal protection</p>
-              <h2>Lawful OSINT operating terms</h2>
-            </div>
-            <span id="legalNoticeBadge">Client responsibility notice</span>
-          </div>
-          <div class="legal-summary">
-            <p id="legalIntro">
-              Orvex OSINT Fusion is provided for lawful cybersecurity, supplier due diligence, fraud-risk review,
-              compliance support, and defensive intelligence workflows only.
-            </p>
-            <p id="legalReviewNote">
-              Reports are analytical outputs from public sources and configured providers. They require lawful basis,
-              source verification, and human review before operational, legal, HR, credit, security, or compliance decisions.
-            </p>
-          </div>
-          <div class="legal-grid">
-            <div class="legal-card">
-              <i>01</i>
-              <strong><a href="legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></strong>
-              <span id="legalPrivacyDesc">Explains contact data, audit logs, IP addresses, approximate session location, OSINT reports, third-party providers, payment processors, retention, security controls, and user privacy rights.</span>
-            </div>
-            <div class="legal-card">
-              <i>02</i>
-              <strong><a href="legal/terms.html" target="_blank" rel="noopener">Terms and Conditions</a></strong>
-              <span id="legalTermsDesc">Covers one-time packages, historical subscriptions, acceptable use, availability, report limitations and refunds.</span>
-            </div>
-            <div class="legal-card">
-              <i>03</i>
-              <strong><a href="legal/acceptable-use.html" target="_blank" rel="noopener">Acceptable Use Policy</a></strong>
-              <span id="legalUseDesc">Prohibits stalking, doxxing, harassment, unauthorized access, exploitation, credential abuse, unlawful profiling, surveillance, and misuse of personal data.</span>
-            </div>
-            <div class="legal-card">
-              <i>04</i>
-              <strong><a href="legal/disclaimer.html" target="_blank" rel="noopener">Report Disclaimer</a></strong>
-              <span id="legalDisclaimerDesc">Requires human review, source verification, and professional judgment before operational, legal, HR, credit, security, or compliance decisions.</span>
-            </div>
-          </div>
-        </article>
+      <section id="legal" class="legal">
+        <div class="legal-copy">
+          <h2>Lawful OSINT only</h2>
+          <p id="legalIntro"></p>
+          <p id="legalReviewNote"></p>
+          <p>OSINT Fusion provides lawful open-source intelligence and security posture analysis. It does not perform unauthorized access, exploitation, surveillance, or private-data collection.</p>
+        </div>
+        <ul>
+          <li><a href="legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a><span id="legalPrivacyDesc"></span></li>
+          <li><a href="legal/terms.html" target="_blank" rel="noopener">Terms and Conditions</a><span id="legalTermsDesc"></span></li>
+          <li><a href="legal/acceptable-use.html" target="_blank" rel="noopener">Acceptable Use Policy</a><span id="legalUseDesc"></span></li>
+          <li><a href="legal/disclaimer.html" target="_blank" rel="noopener">Report Disclaimer</a><span id="legalDisclaimerDesc"></span></li>
+        </ul>
       </section>
     </main>
 
-    <div class="toast" id="toast">Report package prepared</div>
+    <nav class="dock glass" aria-label="Sections">
+      <button class="nav-item" type="button" data-target="analyze"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-28 12 12)"/></svg><span>Analyze</span></button>
+      <button class="nav-item" type="button" data-target="cases"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="2.4"/><circle cx="12" cy="6" r="2.4"/><circle cx="18" cy="15" r="2.4"/><path d="M7.200 15 11 8M13.300 8l3.600 5M8.400 16.700l7.200-1.300"/></svg><span>Dossier</span></button>
+      <button class="nav-item" type="button" data-target="pricing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500 12 4l8 4.500-8 4.500zM4 12.500l8 4.500 8-4.500M4 16.300 12 21l8-4.700"/></svg><span>Packages</span></button>
+      <button class="nav-item" type="button" data-target="legal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 19 6v5.500c0 4.300-2.800 7.400-7 9-4.200-1.600-7-4.700-7-9V6zM9 12l2.200 2.200L15.200 10"/></svg><span>Lawful use</span></button>
+    </nav>
+
+    <div class="toast" id="toast" role="status">Report package prepared</div>
     <script src="public-config.js?v=4"></script>
-    <dialog id="guestAccessDialog" aria-labelledby="accessTitle">
+    <dialog id="guestAccessDialog" class="glass" aria-labelledby="accessTitle">
       <form method="dialog"><h2 id="accessTitle"></h2>
         <p id="accessHint"></p>
         <label for="accessCode">Recovery code</label>
         <input id="accessCode" spellcheck="false" autocomplete="off" maxlength="64">
-        <button type="button" id="copyAccess">Copy</button>
-        <button type="button" id="downloadAccess">Download .txt</button>
-        <label id="saveControls"><input type="checkbox" id="codeSaved"><span id="savedLabel"></span></label>
-        <label><input type="checkbox" id="rememberAccess"><span id="rememberLabel"></span></label>
-        <button type="button" id="portalAccess"></button>
-        <button id="lostAccess" type="button" class="ghost-button" hidden></button>
+        <div class="row">
+          <button type="button" class="ghost" id="copyAccess">Copy</button>
+          <button type="button" class="ghost" id="downloadAccess">Download .txt</button>
+        </div>
+        <label class="tick" id="saveControls"><input type="checkbox" id="codeSaved"><span id="savedLabel"></span></label>
+        <label class="tick"><input type="checkbox" id="rememberAccess"><span id="rememberLabel"></span></label>
+        <button type="button" class="ghost" id="portalAccess"></button>
+        <button id="lostAccess" type="button" class="link" hidden></button>
         <p id="supportFingerprint" style="overflow-wrap:anywhere;user-select:all" hidden></p>
         <p id="accessError" role="status"></p>
-        <button type="button" class="primary-button" id="confirmAccess"></button>
-        <a id="secureCheckout" hidden target="_blank" rel="noopener noreferrer"></a>
-        <button class="ghost-button" value="cancel">Close</button>
+        <div class="row">
+          <button type="button" class="go" id="confirmAccess"></button>
+          <a class="go" id="secureCheckout" hidden target="_blank" rel="noopener noreferrer"></a>
+          <button class="ghost" value="cancel">Close</button>
+        </div>
       </form>
     </dialog>
-    <script src="guest-access.js?v=3"></script>
+    <script src="interface-text.js?v=2"></script>
+    <script src="guest-access.js?v=4"></script>
     <script src="intelligence-core.js?v=3"></script>
-    <script src="intelligence-view.js?v=3"></script>
-    <script src="app.js?v=187"></script>
-    <script type="module" src="global-scene.js?v=5"></script>
-    <script type="module" src="orbital-loader.js?v=2"></script>
+    <script src="evidence-map.js?v=1"></script>
+    <script src="intelligence-view.js?v=5"></script>
+    <script src="app.js?v=200"></script>
+    <script type="module" src="orbital-loader.js?v=4"></script>
   </body>
 </html>

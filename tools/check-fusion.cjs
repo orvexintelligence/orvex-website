@@ -20,7 +20,7 @@ const assert = require("node:assert/strict");
           ? route.continue() : route.abort();
       });
       await page.goto("http://127.0.0.1:4178",{waitUntil:"domcontentloaded"});
-      assert.equal(await page.locator(".kpi-grid").isVisible(), false);
+      assert.equal(await page.locator("#cases").isVisible(), false);
       await page.locator("#orvex3d").scrollIntoViewIfNeeded();
       await page.waitForTimeout(1000);
       const pixels = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {

@@ -108,54 +108,47 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
     await page.evaluate(()=>window.scrollTo(0,0));
     for(const lang of ["it","en"]){
       await page.evaluate(lang=>applyLanguage(lang),lang);
-      const visible=await page.locator(".nav-item").evaluateAll(items=>items.filter(el=>{
+      const visible=await page.locator(".dock .nav-item").evaluateAll(items=>items.filter(el=>{
         const b=el.getBoundingClientRect();
         return b.left>=0 && b.right<=innerWidth+1 && b.height>=44 && el.scrollWidth<=el.clientWidth+1 && document.getElementById(el.dataset.target);
       }).length);
-      assert.equal(visible,5,"Navigation: "+view+" "+lang);
-      await page.locator(".sidebar").screenshot({path:path.join(dir,view+"-nav-"+lang+".png")});
+      assert.equal(visible,4,"Navigation: "+view+" "+lang);
+      await page.locator(".dock").screenshot({path:path.join(dir,view+"-nav-"+lang+".png")});
     }
   }
   for(const lang of ["it","en"]){
     await page.evaluate(lang=>applyLanguage(lang),lang);
     for(const term of ["annual","monthly"]){
       await page.locator('[data-billing="'+term+'"]').click();
-      if(view==="mobile" && lang==="it")await page.locator(".pricing-section").screenshot({path:path.join(dir,"mobile-"+term+"-it.png")});
+      if(view==="mobile" && lang==="it")await page.locator("#pricing").screenshot({path:path.join(dir,"mobile-"+term+"-it.png")});
       const amounts=await page.locator(".price-card strong[data-monthly]").allTextContents();
       assert.deepEqual(amounts,term==="annual"?["€290","€590"]:["€29","€59"]);
       assert.equal(await page.locator(".pricing-grid .price-card").count(),2);
       assert.equal(await page.locator(".pricing-grid .price-card .access-button").count(),0);
       const suffix=await page.locator(".price-card em").allTextContents();
-      assert.deepEqual(suffix,Array(2).fill(lang==="it"?(term==="annual"?"una tantum per 12 mesi":"una tantum per 1 mese"):(term==="annual"?"once for 12 months":"once for 1 month")));
+      assert.deepEqual(suffix,Array(2).fill(lang==="it"?(term==="annual"?"Pagamento unico · accesso per 12 mesi":"Pagamento unico · accesso per 1 mese"):(term==="annual"?"One-time payment · 12 months of access":"One-time payment · 1 month of access")));
       assert.match(await page.locator(".pricing-grid").innerText(),lang==="it"?/Briefing locale/:/Local briefing/);
     }
   }
-  let baselineMeanRGB=null;
-  if (["desktop","mobile"].includes(view)) {
-    const {PNG}=require("pngjs");
-    const baseline=await fs.readFile(path.join(root,"..","fusion-preview-checks",view+".png")).catch(()=>null);
-    if(baseline) {
-      const before=PNG.sync.read(baseline),after=PNG.sync.read(await fs.readFile(path.join(dir,view+".png")));
-      assert.equal(before.width,w);assert.equal(before.height,h);
-      let delta=0;
-      for(let i=0;i<before.data.length;i+=4)for(let k=0;k<3;k++)delta+=Math.abs(before.data[i+k]-after.data[i+k]);
-      baselineMeanRGB=delta/(w*h*3); assert.ok(baselineMeanRGB<24,"Overall visual drift: "+baselineMeanRGB);
-    }
-  }
+  // On a phone the dossier shows one pane at a time.
+  const pane=async name=>{if(w<720)await page.locator('[data-tab="'+name+'"]').click();};
   // N7: the full address must wrap, stay readable and be selectable at every size.
   const address=fixtures.wallet.osint_data.wallet;
   for(const lang of ["it","en"]){
     const wallet=await page.evaluate(({data,lang,address})=>{
       applyLanguage(lang);
       renderSimpleReport(data.entity_value,{...data,summary:"Wallet "+address});
+      const tab=name=>innerWidth<720&&document.querySelector('[data-tab="'+name+'"]').click();
       const fits=el=>{const b=el.getBoundingClientRect();return b.width>0&&b.left>=0&&b.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1;};
-      const panels=[...document.querySelectorAll(".panel,.risk-pill,#tags > *,#dnsResults *")].filter(el=>el.offsetWidth);
-      const read=["dossierName","dossierSummary","dnsResults","intelDetails","memo"].map(id=>{
+      const panels=["map","memo","sources","threat"].flatMap(name=>{tab(name);
+        return [...document.querySelectorAll(".panel,.verdict > *,#dnsResults *")].filter(el=>el.offsetWidth&&getComputedStyle(el).display!=="contents"&&!fits(el)).map(el=>name+" "+el.className);});
+      const read=[["dossierName"],["dnsResults","sources"],["intelDetails","map"],["memo","memo"]].map(([id,name])=>{
+        if(name)tab(name);
         const el=byId(id),selection=getSelection();
         selection.selectAllChildren(el);const copied=selection.toString();selection.removeAllRanges();
         return {id,fits:fits(el),full:copied.includes(address),size:parseFloat(getComputedStyle(el).fontSize)};
       });
-      return {page:document.documentElement.scrollWidth,panels:panels.filter(el=>!fits(el)).map(el=>el.className),read};
+      return {page:document.documentElement.scrollWidth,panels,read};
     },{data:fixtures.wallet,lang,address});
     assert.ok(wallet.page<=w+1,"Wallet overflow "+view+" "+lang+": "+wallet.page);
     assert.deepEqual(wallet.panels,[],"Wallet panels "+view);
@@ -163,6 +156,11 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
     if(lang==="it")await page.locator(".dossier").screenshot({path:path.join(dir,view+"-wallet-address-it.png")});
   }
   await page.locator("#newCase").click();
+  // Consent is never given for the visitor: not ticked on arrival, not remembered after use, required every time.
+  await page.reload();assert.equal(await page.locator("#lawfulUseConsent").isChecked(),false);
+  await page.locator("#entityInput").fill("example.invalid");await page.locator("#runSearch").click();
+  await page.waitForFunction(()=>byId("toast").textContent.includes("lawful-use")||byId("toast").textContent.includes("uso lecito"));
+  assert.ok(!await page.locator("body.has-live-report").count());assert.equal(await page.evaluate(()=>state.analyzing),false);
   // N1: an ambiguous identity asks for a correction and leaves the allowance alone.
   ambiguous=true;
   for(const lang of ["it","en"]){
@@ -178,7 +176,7 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
     if(lang==="it")await page.screenshot({path:path.join(dir,view+"-identity-correction-it.png")});
   }
   ambiguous=false;
-  manifest.viewports.push({view,w,h,first,second,baselineMeanRGB});
+  manifest.viewports.push({view,w,h,first,second});
   if(view==="desktop"||view==="mobile"){
    mode="legacy";await page.locator('[data-plan="starter"]').click();
    await page.waitForFunction(()=>document.querySelector("#toast").textContent.match(/sospesi|suspended/i));
@@ -223,7 +221,8 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
      document.getElementById("fusionPrintFrame")?.remove();
     },{data,kind,lang});
     if(kind==="domain"){
-      assert.match(await page.locator("#intelThreat").innerText(),/http\.csp \+8/);
+      assert.match(await page.locator("#intelThreat").innerText(),/http\.csp\s*\+8/);
+      await pane("map");
       for(const fmt of ["Json","Csv"]){
         const downloaded=page.waitForEvent("download");
         await page.locator("#intel"+fmt).click();
@@ -237,14 +236,16 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
       await page.locator("#intelMap").click();
       await page.locator("#intelFilter").selectOption("");
       await page.locator("#intelReset").click();
-      await page.locator("#graph button").nth(1).click();
+      await page.locator("#graph .node").nth(1).click({force:true});
+      assert.equal(await page.locator('#graph .node[aria-pressed="true"]').count(),1);
       await page.locator(".graph-panel").screenshot({path:path.join(dir,view+"-graph-"+lang+".png")});
       await page.evaluate(data=>{
         data.coverage.modules.infrastructure_geo="collected";
         data.modules.infrastructure_geo={ok:true,records:[{verified:true,ip:"192.0.2.1",lat:10,lon:20,source:"fixture",observed_at:data.collected_at}]};
         intelView.render(data);
       },data.osint_data);
-      await page.locator("#intelGeo button").click();
+      await pane("sources");await page.locator("#intelGeo button").click();
+      assert.ok(await page.locator("#graph").isVisible(),"Infrastructure point must open the map");
       assert.match(await page.locator("#intelDetails").innerText(),/192\.0\.2\.1/);
       await page.evaluate(()=>intelView.render(state.lastAnalysis.osintData));
       assert.equal(await page.locator("#intelGeo button").count(),0);
@@ -299,10 +300,10 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
       applyLanguage(lang);renderSimpleReport(person.entity_value,person);return buildReportHtml(state.lastAnalysis);
     },{person,lang});
     for(const panel of ["#httpResults","#rdapResults"]){
-      assert.match(await page.locator(panel).textContent(),/Collected/);
-      assert.doesNotMatch(await page.locator(panel).textContent(),/Gap/);
+      assert.match(await page.locator(panel).textContent(),lang==="it"?/Raccolto/:/Collected/);
+      assert.doesNotMatch(await page.locator(panel).textContent(),/Gap|Dato mancante/);
     }
-    assert.doesNotMatch(report,/>Gap</);assert.match(report,/Documented · email_posture\.breach_exposure/);
+    assert.doesNotMatch(report,/>(?:Gap|Dato mancante)</);assert.match(report,/Documented · email_posture\.breach_exposure/);
     const details=await page.locator("#intelDetails").textContent();
     assert.match(details,/user@example.com/);
     assert.match(details,/Documented/);
@@ -315,8 +316,10 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
     assert.match(threat,/Documented · email_posture\.breach_exposure/);
     assert.match(threat,lang==="it"?/Unproven · Non verificato/:/Unproven · Unverified/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Person evidence overflow "+view);
-    if(lang==="it")for(const [name,panel] of [["threat","#intelThreat"],["graph",".graph-panel"]])
+    if(lang==="it")for(const [name,panel] of [["threat","#intelThreat"],["graph",".graph-panel"]]){
+      await pane(name==="graph"?"map":name);
       await page.locator(panel).screenshot({path:path.join(dir,view+"-person-evidence-"+name+"-it.png")});
+    }
    }
    await page.evaluate(()=>exportProfessionalPdf());
    assert.equal(await page.locator("#fusionPrintFrame").getAttribute("sandbox"),"allow-same-origin allow-modals");
@@ -325,8 +328,7 @@ print(json.dumps({"entity_value":"Fixture Person","entity_type":"person","risk_s
     await page.emulateMedia({reducedMotion:"reduce"});
     await page.addInitScript(()=>{Object.defineProperty(window,"WebGL2RenderingContext",{value:undefined});});
     await page.reload();
-    await page.locator(".orbital-stage").scrollIntoViewIfNeeded();
-    await page.waitForSelector(".orbital-stage.no-webgl");
+    await page.waitForSelector("body.no-webgl");
     assert.ok(await page.locator("#runSearch").isVisible());
   }
   assert.deepEqual(errors,[],view+": "+JSON.stringify(errors));assert.deepEqual(violations,[]);await page.close();
