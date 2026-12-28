@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=200" />
+    <link rel="stylesheet" href="styles.css?v=203" />
   </head>
   <body>
     <canvas id="orvex3d" aria-hidden="true"></canvas>
@@ -88,7 +88,7 @@
           <ol id="progressSteps" aria-hidden="true"><li>Contacting the service</li><li id="progressSources">Reading public sources</li><li>Preparing the briefing</li><li>Dossier ready</li></ol>
           <button class="ghost" id="stopAnalysis" type="button">Stop</button>
         </div>
-        <p class="free">One free scan, no registration required.</p>
+        <p class="free" id="trialStatus" role="status" hidden></p>
       </section>
 
       <section id="cases" class="deck">
@@ -169,24 +169,24 @@
           <button type="button" class="selected" data-billing="monthly">1 month</button>
           <button type="button" data-billing="annual">12 months, save 16.7%</button>
         </div>
+        <div class="halt" id="salesSuspended" role="status"><span>Purchases temporarily suspended</span></div>
         <div class="slabs pricing-grid">
           <article class="slab glass price-card">
             <h3>Starter</h3><p>For solo analysts and early validation.</p>
             <p class="price"><strong data-monthly="€29" data-annual="€290">€29</strong><em>One-time payment · 1 month of access</em></p>
             <p class="quota-line"><b>100</b> <span>analyses per monthly period</span></p>
             <ul><li>Local briefing; AI analysis when available</li><li>PDF export</li></ul>
-            <button class="ghost big activate-plan" data-plan="starter" type="button">Activate</button>
+            <button class="ghost big activate-plan" data-plan="starter" type="button" hidden disabled>Activate</button>
           </article>
           <article class="slab glass price-card pro">
             <h3>Pro</h3><p>For teams that need supplier and domain due diligence.</p>
             <p class="price"><strong data-monthly="€59" data-annual="€590">€59</strong><em>One-time payment · 1 month of access</em></p>
             <p class="quota-line"><b>500</b> <span>analyses per monthly period</span></p>
             <ul><li>Everything in Starter</li><li>PDF export</li></ul>
-            <button class="go big activate-plan" data-plan="pro" type="button">Activate</button>
+            <button class="go big activate-plan" data-plan="pro" type="button" hidden disabled>Activate</button>
           </article>
         </div>
         <div class="halt">
-          <span id="salesSuspended" role="status">Purchases temporarily suspended</span>
           <button type="button" class="link" id="restorePurchase">Restore purchased access</button>
           <a class="link" id="portalLogin" hidden target="_blank" rel="noopener noreferrer">Stripe: billing portal</a>
         </div>
@@ -247,11 +247,11 @@
       </form>
     </dialog>
     <script src="interface-text.js?v=2"></script>
-    <script src="guest-access.js?v=4"></script>
+    <script src="guest-access.js?v=5"></script>
     <script src="intelligence-core.js?v=3"></script>
     <script src="evidence-map.js?v=1"></script>
     <script src="intelligence-view.js?v=5"></script>
-    <script src="app.js?v=200"></script>
-    <script type="module" src="orbital-loader.js?v=4"></script>
+    <script src="app.js?v=201"></script>
+    <script type="module" src="orbital-loader.js?v=6"></script>
   </body>
 </html>

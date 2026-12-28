@@ -356,6 +356,8 @@ const state = {
   authMode: "signin",
   accountData: null,
   serverUsage: null,
+  checkingUsage: true,
+  requestPending: false,
   passwordResetCooldownTimer: null,
   passwordResetCooldownRemaining: 0
 };
@@ -823,6 +825,7 @@ function applyLanguage(lang) {
     state.lastAnalysis.generatedAt = generatedAt;
   } else if (state.lastAnalysis) intelView.render(state.lastAnalysis.osintData);
   if (state.accountData && fusionCode()) renderAccountStatus(state.accountData);
+  renderTrialStatus();
   window.dispatchEvent(new Event("fusion-language"));
 }
 
@@ -873,6 +876,8 @@ function setupStripeButtons() {
 }
 
 async function refreshAccountStatus() {
+  state.checkingUsage = true;
+  renderTrialStatus();
   if (supabaseClient) {
     const { data } = await supabaseClient.auth.getSession();
     state.authSession = data?.session || null;
@@ -881,6 +886,7 @@ async function refreshAccountStatus() {
 
   try {
     const response = await fetch(ME_ENDPOINT, {
+      signal: AbortSignal.timeout(10000),
       redirect: "error",
       method: "GET",
       cache: "no-store",
@@ -896,6 +902,7 @@ async function refreshAccountStatus() {
   } catch {
     // Account status is advisory locally; analysis still shows explicit backend errors.
   }
+  state.serverUsage = null;
   renderAccountStatus({
     authenticated: Boolean(state.authUser),
     email: state.authUser?.email || null,
@@ -988,6 +995,8 @@ function renderAccountStatus(data = {}) {
   const usage = data.usage ? ` · ${data.usage.used}/${data.usage.limit} scans` : "";
   const subscription = data.subscription || null;
   state.accountData = data;
+  state.checkingUsage = false;
+  renderTrialStatus();
 
   if (status) {
     status.hidden = !authenticated;
@@ -1400,12 +1409,13 @@ function setupAuthControls() {
   refreshAccountStatus();
 }
 
-async function persistLegalAcceptance() {
+async function persistLegalAcceptance(signal) {
   if (!legalAccepted()) {
     throw new Error("You must accept the lawful-use, privacy, and terms confirmation before running analysis.");
   }
 
   const response = await fetch(LEGAL_ACCEPT_ENDPOINT, {
+    signal,
     method: "POST",
     cache: "no-store",
     headers: await authHeaders({ "Content-Type": "application/json" }),
@@ -1436,38 +1446,76 @@ function updateBilling(mode, notify = true) {
 }
 
 function getFreeAnalysisCount() {
-  const value = Number(localStorage.getItem(FREE_ANALYSIS_COUNT_KEY) || "0");
-  return Number.isFinite(value) ? Math.max(0, value) : 0;
+  try {
+    const value = Number(localStorage.getItem(FREE_ANALYSIS_COUNT_KEY) || "0");
+    return Number.isFinite(value) ? Math.max(0, value) : 0;
+  } catch { return 0; }
+}
+
+function remainingScans(usage) {
+  if (Number.isInteger(usage?.remaining)) return Math.max(0, usage.remaining);
+  if (Number.isInteger(usage?.limit) && Number.isInteger(usage?.used)) {
+    return Math.max(0, usage.limit - usage.used);
+  }
+  return null;
+}
+
+function isFreeVisitor() {
+  const plan = state.serverUsage?.plan || state.accountData?.plan || "free";
+  if (state.serverUsage?.plan === "free") return true;
+  return !fusionCode() && ["free", "local"].includes(plan);
 }
 
 function hasReachedFreeAnalysisLimit() {
-  if (fusionCode()) return false; // The backend verifies entitlement and quota.
-  const plan = state.serverUsage?.plan || null;
-  if (plan && !["free", "local"].includes(plan)) return false;
-  return getFreeAnalysisCount() >= FREE_ANALYSIS_LIMIT;
+  if (!isFreeVisitor()) return false;
+  const left = remainingScans(state.serverUsage);
+  return left !== null ? left === 0 : getFreeAnalysisCount() >= FREE_ANALYSIS_LIMIT;
+}
+
+function renderTrialStatus() {
+  const note = byId("trialStatus");
+  const left = remainingScans(state.serverUsage);
+  note.hidden = !isFreeVisitor();
+  if (note.hidden) return;
+  if (state.checkingUsage) {
+    note.textContent = fusionText("Verifica della quota…", "Checking quota…");
+  } else if (hasReachedFreeAnalysisLimit()) {
+    note.textContent = t("trialUsed") + (left === 0 && state.serverUsage.limit > 0
+      ? " · 0 / " + state.serverUsage.limit : "");
+  } else if (left === null) {
+    note.textContent = fusionText("Quota non verificata", "Quota not verified");
+  } else {
+    const limit = state.serverUsage.limit;
+    const quota = Number.isInteger(limit) ? left + " / " + limit : String(left);
+    note.textContent = fusionText("Piano gratuito · Analisi disponibili: ", "Free plan · Analyses available: ") + quota;
+  }
 }
 
 function recordFreeAnalysis(responseData = null) {
-  const plan = responseData?.plan || state.serverUsage?.plan || "free";
-  if (!["free", "local"].includes(plan)) return 0;
-  const nextCount = getFreeAnalysisCount() + 1;
-  localStorage.setItem(FREE_ANALYSIS_COUNT_KEY, String(nextCount));
-  return nextCount;
+  if (!isFreeVisitor()) return;
+  const left = remainingScans(state.serverUsage);
+  if (remainingScans(responseData?.usage) === null && left !== null) {
+    state.serverUsage = { ...state.serverUsage, remaining: Math.max(0, left - 1) };
+  }
+  const remaining = remainingScans(state.serverUsage);
+  const nextCount = remaining === null
+    ? getFreeAnalysisCount() + 1
+    : Math.max(0, FREE_ANALYSIS_LIMIT - remaining);
+  try { localStorage.setItem(FREE_ANALYSIS_COUNT_KEY, String(nextCount)); } catch { /* The server still checks usage. */ }
 }
 
 function showUpgradeRequired() {
-  showToast(t("trialLimit"), "error");
+  const message = packagesAvailable
+    ? t("trialLimit")
+    : t("trialUsed") + " · " + byId("salesSuspended").textContent.trim();
+  showToast(message, "error");
   setDebug({
-    endpoint: "local trial gate",
-    status: "payment required",
-    error: t("trialLimit"),
-    raw: {
-      free_analysis_limit: FREE_ANALYSIS_LIMIT,
-      free_analysis_used: getFreeAnalysisCount(),
-      action: "choose_starter_or_pro"
-    }
+    endpoint: "trial gate", status: "quota exhausted", error: message,
+    raw: { remaining: 0, sales_available: packagesAvailable }
   });
-  document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (packagesAvailable) {
+    byId("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 }
 
 setupSimpleAnalyzeButton();
@@ -1610,18 +1658,11 @@ function setupSimpleAnalyzeButton() {
 }
 
 async function simpleAnalyze() {
-  if (state.analyzing) return;
+  if (state.requestPending || state.analyzing) return;
   const button = byId("runSearch");
   const endpoint = ANALYZE_ENDPOINT;
   const entityType = selectedEntityType();
   const entityValue = normalizeEntityValue(currentEntityInputValue(entityType), entityType);
-  const startedAt = Date.now();
-  const controller = new AbortController();
-  state.activeController = controller;
-  const timeoutId = window.setTimeout(() => {
-    controller.abort();
-  }, 120000);
-
   setDebug({
     endpoint,
     status: "pending",
@@ -1640,35 +1681,50 @@ async function simpleAnalyze() {
     return;
   }
 
+  if (state.checkingUsage) {
+    showToast(fusionText("Verifica della quota in corso. Riprova tra poco.", "Checking quota. Please try again shortly."));
+    return;
+  }
   if (hasReachedFreeAnalysisLimit()) {
     showUpgradeRequired();
     return;
   }
 
-  try {
-    await persistLegalAcceptance();
-  } catch (legalError) {
-    showToast(legalError.message, "error");
-    if (!legalAccepted()) {
-      byId("legalGuard").classList.add("needed");
-      byId("lawfulUseConsent").focus();
-    }
-    return;
-  }
-
+  // The consent request is part of the same single submission, including Enter.
+  state.requestPending = true;
   if (button) {
     button.textContent = t("analyzing");
     button.disabled = true;
     button.classList.add("loading");
   }
   state.analyzing = true;
-  document.body.classList.add("analysis-active");
-  window.scrollTo({ top: 0, behavior: "instant" });
-  showStage("scan");
-  setStopButton(true);
-  startProgress();
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  state.activeController = controller;
+  const timeoutId = window.setTimeout(() => {
+    controller.abort();
+  }, 120000);
 
   try {
+    try {
+      await persistLegalAcceptance(controller.signal);
+    } catch (legalError) {
+      showToast(legalError.name === "AbortError"
+        ? fusionText("Tempo scaduto. Riprova.", "Request timed out. Please retry.")
+        : legalError.message, "error");
+      if (!legalAccepted()) {
+        byId("legalGuard").classList.add("needed");
+        byId("lawfulUseConsent").focus();
+      }
+      return;
+    }
+
+    document.body.classList.add("analysis-active");
+    window.scrollTo({ top: 0, behavior: "instant" });
+    showStage("scan");
+    setStopButton(true);
+    startProgress();
+
     if (DEBUG_ENABLED) console.log("Analyze request started", { endpoint, entity_type: entityType, entity_value: entityValue });
     const response = await fetch(endpoint, {
       method: "POST",
@@ -1712,17 +1768,35 @@ async function simpleAnalyze() {
     });
 
     if (!response.ok) {
+      if (isFreeVisitor() && (response.status === 402 || data?.detail === "Analysis allowance reached")) {
+        state.serverUsage = { ...state.serverUsage, plan: "free", remaining: 0 };
+        renderTrialStatus();
+        stopProgress(false);
+        showStage("home");
+        showUpgradeRequired();
+        return;
+      }
       throw new Error(readBackendError(data, response.status));
     }
 
     renderSimpleReport(entityValue, data);
     try { sessionStorage.setItem(LAST_ANALYSIS_KEY,JSON.stringify(data)); } catch { /* Export still works in this view. */ }
-    if (data?.usage) state.serverUsage = { ...data.usage, plan: data.plan || "free" };
-    const used = recordFreeAnalysis(data);
+    const plan = data.plan || state.serverUsage?.plan || state.accountData?.plan || "free";
+    if (remainingScans(data.usage) !== null) {
+      state.serverUsage = { ...data.usage, plan };
+    } else if (plan !== state.serverUsage?.plan) {
+      state.serverUsage = { plan };
+    }
+    recordFreeAnalysis(data);
+    if (!isFreeVisitor() && data.usage) {
+      renderAccountStatus({ ...state.accountData, plan, usage: data.usage });
+    } else {
+      renderTrialStatus();
+    }
     loadCaseHistory();
     completeProgress();
     openDossier();
-    const usageText = used === FREE_ANALYSIS_LIMIT ? ` · ${t("trialLimit")}` : "";
+    const usageText = hasReachedFreeAnalysisLimit() ? ` · ${t("trialUsed")}` : "";
     showToast(`${t("reportRendered")}${usageText}`);
   } catch (error) {
     console.warn("Analysis unavailable");
@@ -1743,6 +1817,7 @@ async function simpleAnalyze() {
     showStage("home");
   } finally {
     window.clearTimeout(timeoutId);
+    state.requestPending = false;
     state.activeController = null;
     setStopButton(false);
     if (button) {

@@ -50,7 +50,20 @@ function portalLogin(value) {
   const a=document.getElementById("portalLogin");
   a.href=value; a.hidden=false;
 }
+let packagesAvailable = false;
+function displayPackageSales(available) {
+  packagesAvailable = available === true;
+  document.getElementById("salesSuspended").hidden = packagesAvailable;
+  document.querySelectorAll(".activate-plan").forEach(button => {
+    button.hidden = !packagesAvailable;
+    button.disabled = !packagesAvailable;
+  });
+  return packagesAvailable;
+}
 async function fusionSalesAvailable() {
+  return displayPackageSales(await checkPackageSales());
+}
+async function checkPackageSales() {
   if (!fusionTrustedBackend()) return false;
   try {
     const r=await fetch(fusionUrl("capabilities"),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(7000)});
@@ -164,7 +177,7 @@ document.getElementById("restorePurchase").addEventListener("click",()=>fusionAc
 document.getElementById("guestManage").addEventListener("click",()=>fusionGuestPortal());
 window.addEventListener("DOMContentLoaded",async()=>{
   portalLogin(window.ORVEX_STRIPE_PORTAL_LOGIN_URL);
-  document.getElementById("salesSuspended").hidden=await fusionSalesAvailable();
+  await fusionSalesAvailable();
   fusionPoll();
 });
 window.addEventListener("focus",()=>{if(sessionStorage.getItem("fusion.pending")) fusionPoll();});

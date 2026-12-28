@@ -13,8 +13,26 @@ function showChoice() {
 }
 lenses.forEach(b => b.addEventListener("click", () => {
   if (type.value !== b.dataset.type) { type.value = b.dataset.type; type.dispatchEvent(new Event("change", { bubbles: true })); }
-  if (!small.matches) $("#entityInput").focus({ preventScroll: true });
+  if (!small.matches && !landscape.matches) $("#entityInput").focus({ preventScroll: true });
 }));
+
+// Some mobile keyboards shrink just the visual viewport, not the layout.
+function keepFieldVisible() {
+  const field = document.activeElement;
+  if (!field?.matches(".console .field input")) return;
+  const view = window.visualViewport;
+  if (view && view.scale !== 1) return;
+  const rect = field.getBoundingClientRect();
+  const top = Math.max($(".top").getBoundingClientRect().bottom, view?.offsetTop || 0) + 10;
+  const bottom = (view ? view.offsetTop + view.height : innerHeight) - 12;
+  if (rect.bottom > bottom || rect.top < top) {
+    window.scrollBy({top: (rect.top + rect.bottom - top - bottom) / 2, behavior: "instant"});
+  }
+}
+function checkField() { requestAnimationFrame(keepFieldVisible); }
+window.visualViewport?.addEventListener("resize", checkField);
+window.addEventListener("resize", checkField);
+document.addEventListener("focusin", checkField);
 
 // Poses are fractions of the viewport: centre x, centre y, radius over height.
 const POSES = {
@@ -27,19 +45,30 @@ const POSES = {
     report: { x: .86, y: .1, r: .17, dim: .75, spin: .03, scan: 0 }, pricing: { x: .5, y: 1.02, r: .36, dim: .9, spin: .03, scan: 0 }
   }
 };
+const landscape = matchMedia("(min-width: 540px) and (max-height: 640px)");
 const poses = () => small.matches ? POSES.small : POSES.wide;
 const pageTop = el => el.getBoundingClientRect().top + scrollY;
 
 // On the home screen the planet scrolls with the page; on a phone it takes the room left between title and search.
 function homePose() {
   const p = { ...poses().home };
-  if (small.matches) {
-    const top = pageTop(intro) + intro.offsetHeight, end = pageTop(home) + searchBar.offsetTop;
-    const r = Math.max(52, Math.min(150, (end - top - 70) / 1.74));
+  const top = pageTop(intro) + intro.offsetHeight, end = pageTop(home) + searchBar.offsetTop;
+  if (landscape.matches) {
+    // Short, wide phones: keep the full orbit between the header and the form.
+    const start = pageTop(intro);
+    const r = Math.max(54, Math.min(115, (end - start - 62) / 1.4, (innerWidth * .245 - 40) / 1.42));
+    p.x = .735; p.r = r / innerHeight; p.y = (start + (end - start) * .46) / innerHeight;
+  } else if (small.matches) {
+    const r = Math.max(52, Math.min(150, innerWidth * .357, (end - top - 70) / 1.74));
     p.r = r / innerHeight; p.y = (top + 14 + r) / innerHeight;
+  } else if (innerWidth < 1000) {
+    const r = Math.max(60, Math.min(innerWidth * .203, (end - top - 88) / 1.7));
+    p.x = .5; p.y = (top + (end - top) / 2) / innerHeight; p.r = r / innerHeight;
   } else {
-    p.r = Math.min(p.r, .205 * innerWidth / innerHeight);
-    if (innerWidth < 1000) { p.x = .5; p.y = .55; }
+    const left = intro.offsetLeft + intro.offsetWidth + 18;
+    const r = Math.min(p.r * innerHeight, (innerWidth - left - 140) / 2.84);
+    p.x = Math.min(innerWidth - 80 - r * 1.42, Math.max(left + 74 + r * 1.42, p.x * innerWidth)) / innerWidth;
+    p.r = r / innerHeight;
   }
   p.y -= scrollY / innerHeight;
   return p;
@@ -53,7 +82,7 @@ function section() {
   }).pop() || "analyze";
 }
 function place(now = false) {
-  document.body.classList.toggle("scrolled", scrollY > 60);
+  document.body.classList.toggle("scrolled", scrollY > 0);
   const at = section(), scanning = document.body.dataset.state === "scan";
   document.body.classList.toggle("away", at !== "analyze");
   for (const item of $$(".nav-item")) {
@@ -61,7 +90,10 @@ function place(now = false) {
     if (here) item.setAttribute("aria-current", "true"); else item.removeAttribute("aria-current");
   }
   const p = scanning ? poses().scan : at === "analyze" ? homePose() : poses()[["cases", "sources"].includes(at) ? "report" : "pricing"];
-  if (globe) return globe.go(p, now === true);
+  if (globe) {
+    globe.go(p, now === true);
+    if (now !== true) return;
+  }
   const g = { x: p.x * innerWidth, y: p.y * innerHeight, r: p.r * innerHeight, px: 0, py: 0, t: 0 };
   for (const k of ["x", "y", "r"]) document.body.style.setProperty("--planet-" + k, g[k] + "px");
   ring = chosen() / lenses.length * 2 * Math.PI;
@@ -102,12 +134,15 @@ tabs.forEach(b => b.addEventListener("click", () => {
 }));
 
 addEventListener("scroll", () => place(), { passive: true });
-addEventListener("resize", () => place());
+addEventListener("resize", () => place(true));
 for (const name of ["fusion-stage", "fusion-language", "fusion-report"]) addEventListener(name, () => place());
 type.addEventListener("change", showChoice);
 type.tabIndex = -1; type.setAttribute("aria-hidden", "true"); // The lenses say the same thing, so it is announced once.
 document.body.classList.add("lenses-ready");
-new ResizeObserver(() => place()).observe(searchBar);
+const layoutObserver = new ResizeObserver(() => place(true));
+layoutObserver.observe(searchBar);
+layoutObserver.observe(intro);
+layoutObserver.observe(home);
 document.fonts?.ready.then(() => place());
 pane("map");
 showChoice();
