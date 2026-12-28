@@ -11,17 +11,35 @@ html {
   background: radial-gradient(90vw 70vh at 72% 8%, #0a2a5c66, transparent 70%), radial-gradient(70vw 70vh at 10% 90%, #05306b4d, transparent 70%), var(--void);
   background-attachment: fixed;
 }
-body { margin: 0; color: var(--ink); font: 400 16px/1.5 Archivo, "Segoe UI", sans-serif; overflow-x: clip; }
-#orvex3d { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; }
+body { isolation: isolate; margin: 0; color: var(--ink); font: 400 16px/1.5 Archivo, "Segoe UI", sans-serif; overflow-x: clip; }
+#orvex3d { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; object-fit: contain; }
 .haze { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, #020611b3, transparent 46%); }
-/* Without WebGL a still planet stands exactly where the 3D one would. */
-.no-webgl #orvex3d { display: none; }
-.no-webgl::before {
-  content: ""; position: fixed; z-index: -2; border-radius: 50%; pointer-events: none;
-  left: calc(var(--planet-x, 60vw) - var(--planet-r, 20vh)); top: calc(var(--planet-y, 45vh) - var(--planet-r, 20vh));
-  width: calc(2 * var(--planet-r, 20vh)); height: calc(2 * var(--planet-r, 20vh));
-  background: radial-gradient(circle at 34% 26%, #4fb6f5, #1d66c0 12%, #0b3f92 32%, #061f52 58%, #030f2a 86%);
-  box-shadow: 0 0 90px 6px #2f9dff73, 0 0 0 1px #9be6ff80 inset;
+/* Start with a render of this scene. Reveal the canvas only after a frame. */
+body:not(.globe-live) #orvex3d { opacity: 0; }
+body:not(.lenses-ready) .home::before, body.lenses-ready:not(.globe-live)::before {
+  content: ""; pointer-events: none; z-index: -2;
+  background: var(--globe-still) no-repeat center / contain;
+}
+body.lenses-ready:not(.globe-live)::before {
+  position: fixed; left: var(--planet-x, 50vw); top: var(--planet-y, 42vh);
+  width: calc(3.185 * var(--planet-r, 18vh)); height: calc(3.185 * var(--planet-r, 18vh));
+  transform: translate(-50%, -50%);
+}
+/* A document preview may not run any scripts. Place the still in the home layout itself. */
+body:not(.lenses-ready) .home::before { position: absolute; inset: 5% 0 16% 43%; }
+@media (min-width: 761px) and (max-width: 999px) {
+  body:not(.lenses-ready) .home::before { inset: 28% 12% 24%; }
+}
+@media (max-width: 760px) {
+  body:not(.lenses-ready) .home::before { position: relative; inset: auto; grid-area: 2 / 1; align-self: stretch; }
+}
+@media (min-width: 540px) and (max-height: 640px) {
+  body:not(.lenses-ready) .home::before { display: none; }
+  body:not(.lenses-ready) .home .intro { position: relative; inset: auto; }
+  body:not(.lenses-ready) .home .intro::after {
+    content: ""; position: absolute; pointer-events: none; left: 105%; top: -12%;
+    width: 100%; height: 124%; background: var(--globe-still) no-repeat center / contain;
+  }
 }
 
 h1, h2, h3, h4, p, dl, dd, ul, ol { margin: 0; padding: 0; }
@@ -584,7 +602,7 @@ dialog .link { justify-self: start; }
   .brand svg { width: 32px; }
   .top nav { display: flex; padding: 3px; }
   .top .nav-item { padding-inline: clamp(7px, 1.8vw, 16px); font-size: 14px; }
-  .language-switch button { width: 38px; }
+  .language-switch button { width: 42px; }
   .quota { font-size: 12px !important; padding: 0 8px !important; }
   .top:has(.quota:not([hidden])) .brand { display: none; }
   .top:has(.quota:not([hidden])) { grid-template-columns: auto 1fr; }
@@ -598,7 +616,7 @@ dialog .link { justify-self: start; }
   }
   .intro h1 { font-size: clamp(22px,3.55vw,34px); max-width: 13em; }
   .intro p { display: none; }
-  .lens { padding: 2px 12px 2px 4px; min-height: 44px; font-size: 13px; gap: 6px; }
+  .lens { padding: 2px 12px 2px 4px; min-height: 46px; font-size: 13px; gap: 6px; }
   .lens svg { width: 32px; height: 32px; padding: 7px; }
   .lens span { position: static; translate: none; font-size: inherit; background: none; padding: 0; }
   .lens[aria-pressed=true] span { color: #02152a; }
@@ -668,11 +686,31 @@ dialog .link { justify-self: start; }
     clip-path: inset(-6px -12px -110px);
   }
 }
-@media screen and (max-width: 539px) {
-  .lens span { background: #041126; color: #eef7ff; font-weight: 500; }
-}
 
+/* Give orbit controls a solid edge even over the sunlit part of the globe. */
+.lens:not([aria-pressed=true]) {
+  color: #e6f4ff;
+  background: linear-gradient(155deg, #1d4777ee, #07182de8 72%);
+  box-shadow: inset 0 0 0 1px #89ceff61, inset 0 1px 5px #7ceaff28, 0 6px 16px -6px #000b;
+}
+.lens[aria-pressed=true] {
+  box-shadow: 0 0 0 1px #cafaff inset, 0 0 0 4px #56e9ff1a, 0 0 36px #33cfff4a;
+}
+.lens:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+@media (hover:hover) and (pointer:fine) {
+  .lens:not([aria-pressed=true]):hover { background: linear-gradient(155deg,#28609e,#09243f); }
+}
+@media (pointer:coarse) {
+  .lens, .dock button, .language-switch button { touch-action: manipulation; }
+}
+@media (max-width:760px) and (min-height:641px), (max-width:539px) {
+  .lens span { background: #041126ed; color: #eef7ff; font-weight: 500; }
+  .lens[aria-pressed=true] span { color: #bcf7ff; font-weight: 600; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
   html { scroll-behavior: auto; }
 }
+
+/* Fallback: a square render of the original scene at rest. */
+:root { --globe-still: url("./globe-still.webp"); }

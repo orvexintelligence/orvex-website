@@ -35,7 +35,6 @@ export function createGlobe(canvas, { phone = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   const saveData = Boolean(navigator.connection?.saveData);
   let pixelRatio = Math.min(devicePixelRatio, saveData ? 1.1 : phone ? 2 : 1.75);
-  renderer.setPixelRatio(pixelRatio);
   renderer.setClearColor(0, 0);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 80);
@@ -196,9 +195,17 @@ export function createGlobe(canvas, { phone = false } = {}) {
   // Poses are fractions of the viewport: centre x, centre y, radius over height.
   const pose = { x: .66, y: .5, r: .33, dim: 1, spin: .05, scan: 0 }, goal = { ...pose };
   let stopped = false, W = 1, H = 1, world = 1, turn = -.75, px = 0, py = 0, tx = 0, ty = 0, frame = 0, last = 0, onFrame = null;
+  function showStill() {
+    stopped = true;
+    canvas.dispatchEvent(new Event("globeerror"));
+  }
+  renderer.debug.onShaderError = showStill;
   function size() {
     W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
-    renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+    // Bound the framebuffer on large displays; quality can still step down under load.
+    const cap = Math.sqrt((phone ? 1500000 : 3600000) / (W * H));
+    renderer.setDrawingBufferSize(W, H, Math.min(pixelRatio, cap));
+    camera.aspect = W / H; camera.updateProjectionMatrix();
     world = 2 * camera.position.z * Math.tan(camera.fov * Math.PI / 360);
     shared.uPx.value = renderer.getPixelRatio();
   }
@@ -209,11 +216,12 @@ export function createGlobe(canvas, { phone = false } = {}) {
     if (still || pixelRatio <= 1 || !(gap > 0 && gap < 500)) return;
     averageGap += (gap - averageGap) * .08; measured += 1;
     if (measured < 45 || averageGap < 40) return;
-    pixelRatio = Math.max(1, pixelRatio - .45); renderer.setPixelRatio(pixelRatio); size();
+    pixelRatio = Math.max(1, pixelRatio - .45); size();
     measured = 0; averageGap = 16;
   }
+  let lost = false;
   function draw(now = 0) {
-    frame = 0; if (document.hidden || stopped) return;
+    frame = 0; if (document.hidden || stopped || lost) return;
     keepSmooth(now);
     const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
     const k = still ? 1 : 1 - Math.exp(-dt * 2.6);
@@ -234,16 +242,33 @@ export function createGlobe(canvas, { phone = false } = {}) {
       o.craft.rotation.set(1.15, .35 + shared.uTime.value * .05, o.a + .5);
       o.craft.userData.light.visible = Math.sin(shared.uTime.value * 3 + o.r * 9) > .2;
     }
-    renderer.render(scene, camera);
+    try { renderer.render(scene, camera); }
+    catch { showStill(); return; }
+    if (stopped) return;
+    if (renderer.getContext().isContextLost()) return;
     onFrame?.({ x: pose.x * W + px * .10 / world * H, y: pose.y * H + py * .08 / world * H, r: pose.r * H, px, py, t: shared.uTime.value });
     if (!still) schedule();
   }
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
-  addEventListener("resize", () => { size(); schedule(); });
-  document.addEventListener("visibilitychange", schedule);
+  const schedule = () => { if (!frame && !stopped && !lost && !document.hidden) frame = requestAnimationFrame(draw); };
+  // Rotation and browser controls can change the canvas after window.resize.
+  function syncSize() {
+    if (stopped || lost || !canvas.clientWidth || !canvas.clientHeight) return;
+    if (W !== canvas.clientWidth || H !== canvas.clientHeight) { size(); schedule(); }
+  }
+  const canvasObserver = window.ResizeObserver && new ResizeObserver(syncSize);
+  canvasObserver?.observe(canvas);
+  addEventListener("resize", syncSize);
+  addEventListener("orientationchange", syncSize);
+  window.screen.orientation?.addEventListener?.("change", syncSize);
+  window.visualViewport?.addEventListener("resize", syncSize);
+  addEventListener("pageshow", () => { syncSize(); schedule(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { cancelAnimationFrame(frame); frame = 0; }
+    else { last = lastFrame = 0; syncSize(); schedule(); }
+  });
   reduced.addEventListener("change", () => { still = reduced.matches || saveData; schedule(); });
   addEventListener("pointermove", e => {
-    if (!phone && !still) { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; }
+    if (!phone && !still && e.pointerType === "mouse") { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; }
     if (!pins.children.length) return;
     const record = pick(e);
     document.documentElement.style.cursor = record ? "pointer" : "";
@@ -251,7 +276,15 @@ export function createGlobe(canvas, { phone = false } = {}) {
   });
   addEventListener("click", e => { const record = pick(e); if (record) canvas.fusionMarkers.focus(record); });
   canvas.addEventListener("fusion-markers", refreshPins);
-  canvas.addEventListener("webglcontextlost", () => { stopped = true; });
+  canvas.addEventListener("webglcontextlost", () => {
+    lost = true;
+    cancelAnimationFrame(frame); frame = 0;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    if (stopped) return;
+    lost = false; last = lastFrame = 0;
+    size(); schedule();
+  });
   addEventListener("pagehide", e => { if (!e.persisted) { stopped = true; renderer.dispose(); } });
   size(); refreshPins(); schedule();
   return {
