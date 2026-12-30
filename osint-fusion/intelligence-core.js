@@ -75,6 +75,14 @@ function buildIntelligenceCore(input) {
     if (prefix==="domain_posture." && host(data.domain)!==domain) return;
     const d=node("domain",domain);
     if (anchor && anchor!==d) edge(anchor,d,relation,prefix?"submitted_domain":"report_domain","declared");
+    // No implicit parent on legacy evidence or on an unrelated name.
+    function owner(raw) {
+      const value=host(raw);
+      if(!value || value===domain || !domain.endsWith("."+value))return d;
+      const base=node("domain",value);
+      edge(d,base,"subdomain_of",prefix+"report_scope","declared");
+      return base;
+    }
     for (const module of ["dns","mail_dns"]) {
       const m=obj(mods[module]);
       const status = states[prefix+module];
@@ -85,15 +93,16 @@ function buildIntelligenceCore(input) {
         for(const raw of arr(m[field])) {
           const mx=typeof raw==="string"?raw.match(/^\d+\s+([^\s]+)$/):null;
           const val=field==="a"?ip(raw):field==="mx"?host(mx?.[1] || raw):host(raw);
-          if(val) edge(d,node(kind,val),rel,prefix+module+"."+field);
+          if(val) edge(field==="a"?d:owner(m.policy_domain),node(kind,val),rel,prefix+module+"."+field);
         }
       }
     }
     const rdap=obj(mods.rdap);
     if(rdap.ok===true&&states[prefix+"rdap"]==="collected") {
-      edge(d,node("registrar",str(rdap.registrar)),"registered_via",prefix+"rdap.registrar");
-      for(const ns of arr(rdap.nameservers))edge(d,node("domain",host(ns)),"nameserver",prefix+"rdap.nameservers");
-      for(const [field,kind] of [["creation_date","registration"],["last_changed_date","registry_change"],["expiration_date","expiration"]])event(rdap[field],kind,prefix+"rdap."+field,domain);
+      const registry=owner(rdap.query_domain);
+      edge(registry,node("registrar",str(rdap.registrar)),"registered_via",prefix+"rdap.registrar");
+      for(const ns of arr(rdap.nameservers))edge(registry,node("domain",host(ns)),"nameserver",prefix+"rdap.nameservers");
+      for(const [field,kind] of [["creation_date","registration"],["last_changed_date","registry_change"],["expiration_date","expiration"]])event(rdap[field],kind,prefix+"rdap."+field,nodes.find(n=>n.id===registry)?.label||domain);
     }
   }
   const mods=obj(data.modules);
@@ -151,7 +160,7 @@ function buildIntelligenceCore(input) {
   }
   const factors=Object.entries(obj(risk.factors)).slice(0,40)
     .filter(([key,points])=>/^[a-z_]+\.[a-z_]+$/.test(key) && Number.isInteger(points) && points>0 && points<=100)
-    .map(([key,points])=>({key,points,source:key.split(".")[0]}));
+    .map(([key,points])=>({key,points:coverage.complete===true?points:null,source:key.split(".")[0]}));
   event(data.collected_at,"collection","collected_at",str(type)||"analysis");
   timeline.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)||a.source.localeCompare(b.source));
   const findings=arr(risk.findings).filter(v=>typeof v==="string").map(v=>v.slice(0,600));

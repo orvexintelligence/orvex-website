@@ -7,7 +7,7 @@ const intelView = (() => {
     breach:"Violazione",collection:"Raccolta",historical:"Storico",scheduled:"Previsto",
     observation:"Osservazione",undated:"Riferimento assente",observed:"Osservato",declared:"Dichiarato",
     listed_in:"Presente in",registered_via:"Registrar",mail_exchange:"Server MX",nameserver:"Nameserver",
-    resolves_to:"Record A",declared_chain:"Rete indicata",submitted_domain:"Dominio indicato",email_domain:"Dominio email",
+    subdomain_of:"Sottodominio di",resolves_to:"Record A",declared_chain:"Rete indicata",submitted_domain:"Dominio indicato",email_domain:"Dominio email",
     target:"Soggetto",email:"Email",domain:"Dominio",ip:"IP",chain:"Rete",registrar:"Registrar"
   };
   const word = k => k==="ip" ? "IP" : fusionText(names[k] || k,k.replaceAll("_"," "));
@@ -34,13 +34,14 @@ const intelView = (() => {
     const t=fusionText;
     return '<p>'+escapeHtml(c.assessment.score===null?t("Copertura insufficiente: rischio indeterminato.","Insufficient coverage: risk undetermined."):
       t("Somma delle regole, massimo 100. Non è una probabilità.","Rule total, capped at 100. Not a probability."))+'</p><p>'+
-      escapeHtml(c.factors.map(x=>x.key+" +"+x.points).join(" · ")||t("Contributi non disponibili","No contributions available"))+'</p>';
+      escapeHtml(c.factors.map(x=>c.assessment.score===null?factorName(x.key):x.key+" +"+x.points).join(" · ")||t("Contributi non disponibili","No contributions available"))+'</p>';
   }
   // The same rules and groups as the report, drawn for the screen.
   function rules(c) {
     const t=fusionText;
     const note=c.assessment.score===null?t("Copertura insufficiente: rischio indeterminato.","Insufficient coverage: risk undetermined."):
       t("Somma delle regole, massimo 100. Non è una probabilità.","Rule total, capped at 100. Not a probability.");
+    if(c.assessment.score===null)return '<p class="fine">'+escapeHtml(note)+'</p>';
     const rows=c.factors.map(x=>'<div class="rule"><span>'+escapeHtml(factorName(x.key))+'<small>'+escapeHtml(x.key)+'</small></span> <b>+'+x.points+
       '</b><div class="bar"><i style="width:'+x.points+'%"></i></div></div>').join("");
     return (rows||'<p class="quiet">'+escapeHtml(t("Contributi non disponibili","No contributions available"))+'</p>')+'<p class="fine">'+escapeHtml(note)+'</p>';

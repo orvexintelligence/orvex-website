@@ -814,6 +814,7 @@ function applyLanguage(lang) {
   displayPackageSales(packageStatus);
   const runButton = byId("runSearch");
   if (runButton && !state.analyzing) runButton.textContent = t("runAnalysis");
+  renderRecovery();
   const selectedBilling = document.querySelector(".billing-toggle .selected")?.dataset.billing || "monthly";
   updateBilling(selectedBilling, false);
   if (byId("authModal")) setAuthMode(state.authMode);
@@ -1596,7 +1597,10 @@ byId("newCase").addEventListener("click", () => {
   state.lastReport = null;
   stopProgress(false);
   intelView.clear();
-  sessionStorage.removeItem(LAST_ANALYSIS_KEY);
+  reportSubmission = null;
+  try { sessionStorage.removeItem(LAST_ANALYSIS_KEY); } catch { /* cleared in memory */ }
+  clearTimeout(retryTimer);
+  byId("retryReport").hidden=true;
   document.body.classList.remove("has-live-report");
   updatePdfExportButtons(false);
   byId("analyze").scrollIntoView({ block: "start" });
@@ -1628,10 +1632,77 @@ document.querySelectorAll(".billing-toggle button").forEach((button) => {
   });
 });
 
+// Keep a single unfinished submission in this tab, never in localStorage. An
+// uncertain outcome can only be read back; it cannot start a second paid job.
+const PENDING_SUBMISSION = LAST_ANALYSIS_KEY + ":pending";
+let pendingSubmission = readSubmission(PENDING_SUBMISSION);
+let reportSubmission = null;
+function readSubmission(name) {
+  try {
+    const item = JSON.parse(sessionStorage.getItem(name));
+    if (item?.mode==="recover" && item.key && item.input?.entity_type && item.input?.entity_value && item.until > Date.now()) return item;
+    sessionStorage.removeItem(name);
+  } catch { /* Still support protected submissions in memory. */ }
+  return null;
+}
+function rememberSubmission(item) {
+  pendingSubmission = item;
+  try {
+    if (item) sessionStorage.setItem(PENDING_SUBMISSION,JSON.stringify(item));
+    else sessionStorage.removeItem(PENDING_SUBMISSION);
+  } catch { /* The same key is still available while this page stays open. */ }
+  renderRecovery();
+}
+function renderRecovery() {
+  const box=byId("pendingRecovery");
+  box.hidden=!pendingSubmission || state.requestPending;
+  if (box.hidden) return;
+  byId("pendingNote").textContent=fusionText(
+    "Risposta non ricevuta. Puoi recuperare il risultato senza consumare un’altra analisi.",
+    "No response received. Recover the result without using another analysis.");
+  byId("recoverReport").textContent=fusionText("Recupera risultato","Recover result");
+  byId("forgetPending").textContent=fusionText("Chiudi","Dismiss");
+}
+let retryTimer;
+function syncRetry(data) {
+  clearTimeout(retryTimer);
+  const button=byId("retryReport");
+  const until=Date.parse(data?.usage?.retry_until);
+  button.hidden=!(reportSubmission && reportSubmission.reportId===data?.report_id &&
+    !data?.usage?.is_retry && until>Date.now());
+  if (button.hidden) return;
+  retryTimer=setTimeout(()=>syncRetry(state.lastReport?.data),Math.min(86400000,until-Date.now()+100));
+  const when = new Date(until).toLocaleString(currentLanguage,{dateStyle:"short",timeStyle:"short"});
+  button.textContent=fusionText("Riprova gratis · entro il ","Retry free · until ")+when;
+}
+function resumeAnalysis(task) {
+  if (!task || !["recover","retry"].includes(task.mode) || state.requestPending || state.analyzing) return;
+  if (!legalAccepted()) {
+    byId("legalGuard").classList.add("needed");
+    byId("lawfulUseConsent").focus();
+    showToast(fusionText("Conferma l’uso lecito, poi riprova dal pulsante dedicato.",
+                        "Confirm lawful use, then use the dedicated button."),"error");
+    return;
+  }
+  simpleAnalyze(task);
+}
+byId("retryReport").addEventListener("click",()=>{
+  syncRetry(state.lastReport?.data);
+  if (!byId("retryReport").hidden) resumeAnalysis({...reportSubmission,mode:"retry"});
+});
+byId("recoverReport").addEventListener("click",()=>resumeAnalysis(pendingSubmission));
+byId("forgetPending").addEventListener("click",()=>rememberSubmission(null));
+
 applyLanguage(currentLanguage);
+renderRecovery();
 try {
   const saved = JSON.parse(sessionStorage.getItem(LAST_ANALYSIS_KEY));
-  if (saved?.osint_data) renderSimpleReport(saved.entity_value,saved);
+  if (saved?.osint_data) {
+    reportSubmission = saved.submission;
+    delete saved.submission;
+    if (pendingSubmission?.key===reportSubmission?.key) rememberSubmission(null);
+    renderSimpleReport(saved.entity_value,saved);
+  }
 } catch { /* An incomplete session cannot restore a report. */ }
 handleCheckoutReturn();
 loadCaseHistory();
@@ -1645,15 +1716,33 @@ function setupSimpleAnalyzeButton() {
   cleanButton.classList.remove("loading");
   cleanButton.disabled = false;
   oldButton.replaceWith(cleanButton);
-  cleanButton.addEventListener("click", simpleAnalyze);
+  cleanButton.addEventListener("click", () => simpleAnalyze());
 }
 
-async function simpleAnalyze() {
+async function simpleAnalyze(task = null) {
   if (state.requestPending || state.analyzing) return;
   const button = byId("runSearch");
-  const endpoint = ANALYZE_ENDPOINT;
-  const entityType = selectedEntityType();
-  const entityValue = normalizeEntityValue(currentEntityInputValue(entityType), entityType);
+  const retry=task?.mode==="retry";
+  const recover=task?.mode==="recover";
+  const endpoint = ANALYZE_ENDPOINT + (retry ? "/retry" : recover ? "/recover" : "");
+  if (task && (!task.input?.entity_type || !task.input?.entity_value || !task.key || !["retry","recover"].includes(task.mode))) {
+    showToast(fusionText("Richiesta originale non disponibile.","Original submission unavailable."),"error");
+    return;
+  }
+  const entityType = task?.input.entity_type || selectedEntityType();
+  const entityValue = task?.input.entity_value || normalizeEntityValue(currentEntityInputValue(entityType), entityType);
+  const input = task?.input || {entity_type:entityType, entity_value:entityValue, language:currentLanguage};
+  if (!task && pendingSubmission) {
+    renderRecovery();
+    showToast(byId("pendingNote").textContent);
+    byId("recoverReport").focus();
+    return;
+  }
+  if (recover && task.until <= Date.now()) {
+    rememberSubmission(null);
+    showToast(fusionText("Recupero scaduto. Verifica prima la cronologia.", "Recovery expired. Check your history first."));
+    return;
+  }
   setDebug({
     endpoint,
     status: "pending",
@@ -1661,7 +1750,7 @@ async function simpleAnalyze() {
     raw: { state: "request_started", entity_type: entityType, entity_value: entityValue }
   });
 
-  if (!isValidEntity(entityValue, entityType)) {
+  if (!task && !isValidEntity(entityValue, entityType)) {
     setDebug({
       endpoint,
       status: "-",
@@ -1676,7 +1765,7 @@ async function simpleAnalyze() {
     showToast(fusionText("Verifica della quota in corso. Riprova tra poco.", "Checking quota. Please try again shortly."));
     return;
   }
-  if (hasReachedFreeAnalysisLimit()) {
+  if (!task && hasReachedFreeAnalysisLimit()) {
     showUpgradeRequired();
     return;
   }
@@ -1717,22 +1806,20 @@ async function simpleAnalyze() {
     startProgress();
 
     if (DEBUG_ENABLED) console.log("Analyze request started", { endpoint, entity_type: entityType, entity_value: entityValue });
+    const key = task?.key || crypto.randomUUID();
+    const headers = await authHeaders({
+      ...fusionAccessHeader(), "Idempotency-Key":key, "Content-Type":"application/json"
+    });
+    if (!task) rememberSubmission({mode:"recover",key,input,until:Date.now()+900000});
+    else renderRecovery();
     const response = await fetch(endpoint, {
       method: "POST",
       mode: "cors",
       cache: "no-store",
       signal: controller.signal,
       redirect: "error",
-      headers: await authHeaders({
-        ...fusionAccessHeader(),
-        "Idempotency-Key": crypto.randomUUID(),
-        "Content-Type": "application/json"
-      }),
-      body: JSON.stringify({
-        entity_type: entityType,
-        entity_value: entityValue,
-        language: currentLanguage
-      })
+      headers,
+      body: JSON.stringify(retry ? {...input,original_report_id:task.reportId} : input)
     });
 
     const elapsedMs = Date.now() - startedAt;
@@ -1759,7 +1846,14 @@ async function simpleAnalyze() {
     });
 
     if (!response.ok) {
-      if (isFreeVisitor() && (response.status === 402 || data?.detail === "Analysis allowance reached")) {
+      if (!task && [400,401,402,403,422,429].includes(response.status)) rememberSubmission(null);
+      if (task && response.status===409) {
+        throw new Error(retry ? fusionText("La ripetizione gratuita è già in corso o non è più disponibile. Nessuna analisi scalata.",
+          "Free retry already in progress or unavailable. No additional quota used.") :
+          fusionText("Risultato non ancora disponibile o recupero scaduto. Controlla la cronologia.",
+          "Result not available yet or recovery expired. Check your history."));
+      }
+      if (!task && isFreeVisitor() && (response.status === 402 || data?.detail === "Analysis allowance reached")) {
         state.serverUsage = { ...state.serverUsage, plan: "free", remaining: 0 };
         renderTrialStatus();
         stopProgress(false);
@@ -1770,15 +1864,17 @@ async function simpleAnalyze() {
       throw new Error(readBackendError(data, response.status));
     }
 
+    reportSubmission = data.report_id && data.usage?.retry_until && !retry ? {key,input,reportId:data.report_id} : null;
     renderSimpleReport(entityValue, data);
-    try { sessionStorage.setItem(LAST_ANALYSIS_KEY,JSON.stringify(data)); } catch { /* Export still works in this view. */ }
+    try { sessionStorage.setItem(LAST_ANALYSIS_KEY,JSON.stringify({...data,submission:reportSubmission})); } catch { /* Export still works in this view. */ }
+    if (!retry) rememberSubmission(null);
     const plan = data.plan || state.serverUsage?.plan || state.accountData?.plan || "free";
     if (remainingScans(data.usage) !== null) {
       state.serverUsage = { ...data.usage, plan };
     } else if (plan !== state.serverUsage?.plan) {
       state.serverUsage = { plan };
     }
-    recordFreeAnalysis(data);
+    if (!task) recordFreeAnalysis(data);
     if (!isFreeVisitor() && data.usage) {
       renderAccountStatus({ ...state.accountData, plan, usage: data.usage });
     } else {
@@ -1788,7 +1884,8 @@ async function simpleAnalyze() {
     completeProgress();
     openDossier();
     const usageText = hasReachedFreeAnalysisLimit() ? ` · ${t("trialUsed")}` : "";
-    showToast(`${t("reportRendered")}${usageText}`);
+    if (task) refreshAccountStatus();
+    showToast(retry ? fusionText("Dossier aggiornato senza scalare analisi.", "Dossier updated without using another analysis.") : t("reportRendered")+usageText);
   } catch (error) {
     console.warn("Analysis unavailable");
     const message =
@@ -1806,9 +1903,11 @@ async function simpleAnalyze() {
     showToast(fusionText("Analisi non riuscita: ", "Analysis failed: ") + uiText(message), "error");
     stopProgress(false);
     showStage("home");
+    if (retry && state.lastReport) openDossier();
   } finally {
     window.clearTimeout(timeoutId);
     state.requestPending = false;
+    renderRecovery();
     state.activeController = null;
     setStopButton(false);
     if (button) {
@@ -1963,6 +2062,7 @@ function renderSimpleReport(inputDomain, data) {
     company: ["Dossier azienda", "Company dossier"], wallet: ["Dossier wallet", "Wallet dossier"], person: ["Identity Review", "Identity Review"]
   }[entityType] || ["Dossier", "Dossier"]));
   byId("dossierSummary").textContent = verdictText(reportDraft.osintData.coverage, findings);
+  syncRetry(data);
   const author = { local: ["Briefing locale", "Local briefing"], openai: ["AI Analyst", "AI Analyst"] }[reportDraft.osintData.briefing_source];
   byId("briefingSource").hidden = !author;
   if (author) byId("briefingSource").textContent = fusionText(...author);
@@ -2149,6 +2249,12 @@ function renderWalletRiskPanel(riskFeed) {
   byId("rdapResults").innerHTML = rows.join("");
 }
 
+function postureScore(posture) {
+  // Subsets may have no independent coverage. Never infer it from their parent's score.
+  return posture?.coverage?.complete===true && Number.isInteger(posture.risk?.risk_score)
+    ? String(posture.risk.risk_score)+"/100" : fusionText("Indeterminato","Undetermined");
+}
+
 function renderPersonPanels(person, modules) {
   renderPersonProfilePanel(person, modules.identity_profile || {});
   renderPersonEmailPanel(modules.email_posture || {});
@@ -2178,7 +2284,7 @@ function renderPersonEmailPanel(emailPosture) {
     rows.push(rowHtml("Email", identity.email || emailPosture.email || "n/a"));
     rows.push(rowHtml("Domain", identity.domain || emailPosture.domain || "n/a"));
     rows.push(rowHtml("Breaches", breach.ok ? String(breachSummary(breach).documented.length) : "n/a"));
-    rows.push(rowHtml("Risk", `${emailPosture.risk?.risk_score ?? "n/a"}/100`));
+    rows.push(rowHtml("Risk", postureScore(emailPosture)));
   } else {
     rows.push(rowHtml("Note", emailPosture.note || emailPosture.error || "Add an email to enable this check."));
   }
@@ -2189,7 +2295,7 @@ function renderPersonContextPanel(domainPosture, publicLinks) {
   const rows = [];
   rows.push(rowHtml("Domain posture", domainPosture.ok ? badgeHtml("Collected") : badgeHtml("Gap", "warn")));
   if (domainPosture.ok) {
-    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`));
+    rows.push(rowHtml("Domain risk", postureScore(domainPosture)));
     rows.push(rowHtml("HTTPS", observedBadge(domainPosture.modules?.http,domainPosture.modules?.http?.checks?.has_https,"","Confirmed")));
   }
   rows.push(rowHtml("Public links", String(publicLinks.links_provided || 0)));
@@ -2222,8 +2328,8 @@ function renderCompanyDomainPanel(domainPosture) {
     const modules = domainPosture.modules || {};
     const http = modules.http || {};
     const dns = modules.dns || {};
-    rows.push(rowHtml("Domain risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`));
-    rows.push(rowHtml("A records", formatList(dns.a)));
+    rows.push(rowHtml("Domain risk", postureScore(domainPosture)));
+    rows.push(rowHtml("A records", dnsListValue(dns,"a",formatList)));
     rows.push(rowHtml("HTTPS", observedBadge(http,http.checks?.has_https,"","Confirmed")));
     rows.push(rowHtml("HSTS", observedBadge(http,http.checks?.has_hsts,"","Present")));
     rows.push(rowHtml("DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")));
@@ -2320,15 +2426,30 @@ function renderBreachExposurePanel(email, breachExposure) {
   byId("rdapResults").innerHTML = rows.join("");
 }
 
+function dnsListValue(dns,key,format) {
+  if (!dns?.ok || dns.record_errors?.[key] || (dns.partial && !dns.record_status?.[key])) {
+    return fusionText("Non verificato","Not verified");
+  }
+  return dns[key]?.length ? format(dns[key]) : fusionText("Non rilevato","Not detected");
+}
+
+function dnsScope(dns) {
+  if (!dns.host || !dns.policy_domain) return [];
+  return [
+    [fusionText("Host · A","Host · A"),dns.host],
+    [fusionText("Dominio · MX, NS, SPF, DMARC","Domain · MX, NS, SPF, DMARC"),dns.policy_domain]
+  ];
+}
+
 function renderDnsPanel(dns) {
-  const rows = [];
+  const rows = dnsScope(dns).map(pair=>rowHtml(...pair));
   if (!dns.ok) {
     rows.push(rowHtml("Status", badgeHtml("Failed", "fail")));
     rows.push(rowHtml("Error", dns.error || "DNS module did not return data."));
   } else {
-    rows.push(rowHtml("A", formatList(dns.a)));
-    rows.push(rowHtml("MX", formatList(dns.mx)));
-    rows.push(rowHtml("NS", formatList(dns.ns)));
+    rows.push(rowHtml("A", dnsListValue(dns,"a",formatList)));
+    rows.push(rowHtml("MX", dnsListValue(dns,"mx",formatList)));
+    rows.push(rowHtml("NS", dnsListValue(dns,"ns",formatList)));
     rows.push(rowHtml("SPF", observedBadge(dns,dns.spf?.length,"spf","Present")));
     rows.push(rowHtml("DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")));
   }
@@ -2364,10 +2485,9 @@ function renderHttpPanel(http) {
 }
 
 function renderRdapPanel(domain, rdap) {
-  const rows = [];
+  const rows = [rowHtml(fusionText("Dominio interrogato","Queried domain"),rdap.query_domain || domain)];
   if (!rdap.ok) {
     rows.push(rowHtml("Status", badgeHtml("Provider gap", "warn")));
-    rows.push(rowHtml("Domain", domain));
     rows.push(rowHtml("Interpretation", "Registry data was not returned by the RDAP provider. This is a collection gap, not a negative finding."));
     rows.push(rowHtml("Next action", "Verify registration details through registrar WHOIS or national registry sources when needed."));
     if (rdap.error) rows.push(rowHtml("Provider note", rdap.error));
@@ -2470,6 +2590,7 @@ function buildReportHtml(report) {
   const dns = modules.dns || {};
   const http = modules.http || {};
   const rdap = modules.rdap || {};
+  if (osint.coverage?.complete!==true) report={...report,riskScore:null};
   const pdfLang = currentLanguage === "it" ? "it" : "en";
   const pdfText = getPdfText(pdfLang);
   const reportType = (report.entityType || osint.entity_type || "").toLowerCase();
@@ -2803,7 +2924,9 @@ function buildReportHtml(report) {
       }
       .qr-card {
         display: grid;
-        grid-template-columns: 138px 1fr;
+        grid-template-columns: minmax(0,1fr);
+        overflow-wrap: anywhere;
+        break-inside: avoid;
         gap: 16px;
         align-items: center;
         border: 1px solid rgba(42,127,255,0.28);
@@ -2851,6 +2974,9 @@ function buildReportHtml(report) {
       @media print {
         .report, .report * { background: white !important; color: #172534 !important; text-shadow: none !important; box-shadow: none !important; }
         .report h2 { break-after: avoid; }
+        .report tr, .report li, .report .intel-item, .report .footer { break-inside: avoid; }
+        .report p { orphans: 3; widows: 3; }
+        .report .qr-card > div { min-width: 0; width: 100%; }
         .report a { color: #164b68 !important; }
         html, body {
           width: auto;
@@ -2901,7 +3027,7 @@ function buildReportHtml(report) {
           <div class="risk-label">${escapeHtml(pdfText.riskScore)}</div>
           <div class="risk-score">${Number.isInteger(report.riskScore) ? report.riskScore : "n/a"}</div>
           <div class="risk-label">${Number.isInteger(report.riskScore) && osint.coverage?.complete ? escapeHtml(localizeRiskLevel(riskLevel, pdfLang)) : (pdfLang === "it" ? "Valutazione incompleta" : "Incomplete assessment")}</div>
-          <div class="risk-meter"><i></i></div>
+          ${Number.isInteger(report.riskScore) && osint.coverage?.complete ? '<div class="risk-meter"><i></i></div>' : ''}
         </div>
         <div class="memo">
           <h2>${escapeHtml(pdfText.executiveBriefing)}${osint.briefing_source==="local"?(currentLanguage==="it"?" · Locale":" · Local"):""}</h2>
@@ -3266,7 +3392,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         <h2>${escapeHtml(text.domainPosture)}</h2>
         ${reportTable([
           ["Module Status", domainPosture.ok ? badgePlain("OK") : badgePlain("Collection Gap", "warn")],
-          ["Domain Risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`],
+          ["Domain Risk", postureScore(domainPosture)],
           ["A Records", formatPlainList(domainModules.dns?.a)],
           ["MX Records", formatPlainList(domainModules.dns?.mx)],
           ["HTTPS", observedBadge(domainModules.http,domainModules.http?.checks?.has_https,"","Confirmed")],
@@ -3357,9 +3483,9 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
         <h2>${escapeHtml(text.emailDomainContext)}</h2>
         ${reportTable([
           ["Email Posture", emailPosture.ok ? badgePlain("Collected") : badgePlain("Gap", "warn")],
-          ["Email Risk", `${emailPosture.risk?.risk_score ?? "n/a"}/100`],
+          ["Email Risk", postureScore(emailPosture)],
           ["Domain Posture", domainPosture.ok ? badgePlain("Collected") : badgePlain("Gap", "warn")],
-          ["Domain Risk", `${domainPosture.risk?.risk_score ?? "n/a"}/100`],
+          ["Domain Risk", postureScore(domainPosture)],
           ["Public Links", publicLinks.links_provided ?? 0],
           ["Link List", formatPlainList(publicLinks.links)]
         ])}
@@ -3374,12 +3500,13 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
       <section class="section">
         <h2>${escapeHtml(text.dnsIntelligence)}</h2>
         ${reportTable([
-          ["A Records", formatPlainList(dns.a)],
-          ["MX Records", formatPlainList(dns.mx)],
-          ["NS Records", formatPlainList(dns.ns)],
+          ...dnsScope(dns),
+          ["A Records", dnsListValue(dns,"a",formatPlainList)],
+          ["MX Records", dnsListValue(dns,"mx",formatPlainList)],
+          ["NS Records", dnsListValue(dns,"ns",formatPlainList)],
           ["SPF", observedBadge(dns,dns.spf?.length,"spf","Present")],
           ["DMARC", observedBadge(dns,dns.dmarc?.length,"dmarc","Present")],
-          ["Module Status", dns.ok ? badgePlain("OK") : badgePlain("Failed", "fail")]
+          ["Module Status", dns.partial || Object.keys(dns.record_errors||{}).length ? badgePlain(fusionText("Parziale","Partial"),"warn") : dns.ok ? badgePlain("OK") : badgePlain("Failed", "fail")]
         ])}
       </section>
 
@@ -3400,6 +3527,7 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
       <section class="section">
         <h2>${escapeHtml(text.rdapRegistry)}</h2>
         ${reportTable([
+          [fusionText("Dominio interrogato","Queried domain"), rdap.query_domain || report.osintDomain],
           ["Module Status", rdap.ok ? badgePlain("OK") : badgePlain("Collection Gap", "warn")],
           ["Registrar", rdap.registrar || "n/a"],
           ["Created", rdap.creation_date || "n/a"],
@@ -3414,7 +3542,13 @@ function buildEvidenceSections(report, modules, text = getPdfText("en")) {
 }
 
 function buildRecommendations(report, modules, findings) {
-  if (report.osintData?.coverage?.complete !== true) return [fusionText("Verificare le fonti non disponibili prima di prendere decisioni.","Verify unavailable sources independently before making decisions.")];
+  if (report.osintData?.coverage?.complete !== true) {
+    const advice = [fusionText("Verificare le fonti non disponibili prima di prendere decisioni.","Verify unavailable sources independently before making decisions.")];
+    if (modules.rdap && !modules.rdap.ok) advice.push(fusionText(
+      "I dati del registro non sono disponibili. Non significa che il dominio non sia registrato.",
+      "Registry data was unavailable. This does not mean the domain is unregistered."));
+    return advice;
+  }
   const recommendations = [];
   const isEmailReport = (report.entityType || "").toLowerCase() === "email";
   const isCompanyReport = (report.entityType || "").toLowerCase() === "company";
@@ -3574,7 +3708,7 @@ function renderCaseHistory(items, supabaseStatus) {
             <time>${escapeHtml(createdAt)}</time>
           </div>
           <span class="case-type">${escapeHtml(item.entity_type || "entity")}</span>
-          <span class="case-score">${Number(item.risk_score || 0)}/100</span>
+          <!-- Case rows alone cannot establish source coverage. -->
         </button>
       `;
     })
