@@ -81,7 +81,8 @@ const BASE_TO_IT = {
   "Lawful use": "Uso lecito",
   "One free scan, no registration required.": "Una scansione gratuita, senza registrazione obbligatoria.",
   "Scope and terms agreed by quotation": "Ambito e condizioni definiti su preventivo",
-  "Purchases temporarily suspended": "Acquisti temporaneamente sospesi",
+  "View packages": "Vedi pacchetti",
+  "Checking availability…": "Verifica disponibilità…",
   "Manage or cancel subscription": "Gestisci o disdici abbonamento",
   "Restore purchased access": "Recupera accesso acquistato",
   "Source coverage": "Copertura delle fonti",
@@ -810,9 +811,7 @@ function applyLanguage(lang) {
     button.classList.toggle("selected", button.dataset.lang === currentLanguage);
     button.setAttribute("aria-pressed", button.dataset.lang === currentLanguage);
   });
-  document.querySelectorAll(".activate-plan").forEach((button) => {
-    button.textContent = `${t("activate")} ${button.dataset.plan === "pro" ? "Pro" : "Starter"}`;
-  });
+  displayPackageSales(packageStatus);
   const runButton = byId("runSearch");
   if (runButton && !state.analyzing) runButton.textContent = t("runAnalysis");
   const selectedBilling = document.querySelector(".billing-toggle .selected")?.dataset.billing || "monthly";
@@ -833,14 +832,6 @@ function setupLanguageSwitch() {
   document.querySelectorAll(".language-switch button").forEach((button) => {
     button.addEventListener("click", () => applyLanguage(button.dataset.lang || "en"));
   });
-}
-
-async function openStripeCheckout(plan) {
-  if (!(await fusionSalesAvailable())) {
-    showToast(currentLanguage === "it" ? "Acquisti temporaneamente sospesi" : "Purchases temporarily suspended", "error");
-    return;
-  }
-  fusionAccessDialog(plan);
 }
 
 async function openBillingManagement() {
@@ -868,8 +859,8 @@ async function openBillingManagement() {
 }
 
 function setupStripeButtons() {
-  document.querySelectorAll(".activate-plan").forEach((button) => {
-    button.addEventListener("click", () => openStripeCheckout(button.dataset.plan || ""));
+  document.querySelectorAll(".choose-package").forEach((button) => {
+    button.addEventListener("click", () => choosePackage(button));
   });
   byId("restoreTop").addEventListener("click", () => fusionAccessDialog());
   byId("quotaChip").addEventListener("click", () => byId("guestPlanSummary").scrollIntoView({ behavior: "smooth", block: "center" }));
@@ -1473,10 +1464,12 @@ function hasReachedFreeAnalysisLimit() {
 }
 
 function renderTrialStatus() {
-  const note = byId("trialStatus");
+  const status = byId("trialStatus"), note = byId("trialCount");
   const left = remainingScans(state.serverUsage);
-  note.hidden = !isFreeVisitor();
-  if (note.hidden) return;
+  status.hidden = !isFreeVisitor();
+  const exhausted = !state.checkingUsage && hasReachedFreeAnalysisLimit();
+  byId("trialPackages").hidden = byId("dossierPackages").hidden = !exhausted;
+  if (status.hidden) return;
   if (state.checkingUsage) {
     note.textContent = fusionText("Verifica della quota…", "Checking quota…");
   } else if (hasReachedFreeAnalysisLimit()) {
@@ -1513,9 +1506,7 @@ function showUpgradeRequired() {
     endpoint: "trial gate", status: "quota exhausted", error: message,
     raw: { remaining: 0, sales_available: packagesAvailable }
   });
-  if (packagesAvailable) {
-    byId("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  byId("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 setupSimpleAnalyzeButton();
@@ -1631,7 +1622,7 @@ document.querySelectorAll(".billing-toggle button").forEach((button) => {
   button.addEventListener("click", () => {
     document.querySelectorAll(".billing-toggle button").forEach((item) => {
       item.classList.toggle("selected", item === button);
-      item.setAttribute("aria-pressed", item === button);
+      item.setAttribute("aria-pressed", String(item === button));
     });
     updateBilling(button.dataset.billing || "monthly");
   });

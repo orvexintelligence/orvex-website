@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=205" />
+    <link rel="stylesheet" href="styles.css?v=206" />
   </head>
   <body>
     <canvas id="orvex3d" aria-hidden="true"></canvas>
@@ -88,7 +88,7 @@
           <ol id="progressSteps" aria-hidden="true"><li>Contacting the service</li><li id="progressSources">Reading public sources</li><li>Preparing the briefing</li><li>Dossier ready</li></ol>
           <button class="ghost" id="stopAnalysis" type="button">Stop</button>
         </div>
-        <p class="free" id="trialStatus" role="status" hidden></p>
+        <p class="free" id="trialStatus" role="status" hidden><span id="trialCount"></span> <a class="link" id="trialPackages" href="#pricing" hidden>View packages</a></p>
       </section>
 
       <section id="cases" class="deck">
@@ -100,6 +100,7 @@
             <div class="acts">
               <button class="go" id="exportReportSearch" type="button" hidden disabled>Export PDF</button>
               <button class="ghost" id="newCase" type="button">New case</button>
+              <a class="go" id="dossierPackages" href="#pricing" hidden>View packages</a>
             </div>
           </div>
           <div class="dial" id="riskOrb">
@@ -166,24 +167,24 @@
         <h2>Choose how much intelligence you need.</h2>
         <p class="lead">One-time payment. No automatic renewal or rollover.</p>
         <div class="seg billing-toggle" role="group" aria-label="Billing options">
-          <button type="button" class="selected" data-billing="monthly">1 month</button>
-          <button type="button" data-billing="annual">12 months, save 16.7%</button>
+          <button type="button" class="selected" aria-pressed="true" data-billing="monthly">1 month</button>
+          <button type="button" aria-pressed="false" data-billing="annual">12 months, save 16.7%</button>
         </div>
-        <div class="halt" id="salesSuspended" role="status"><span>Purchases temporarily suspended</span></div>
+        <div class="halt" id="salesSuspended" role="status"><span>Checking availability…</span></div>
         <div class="slabs pricing-grid">
           <article class="slab glass price-card">
             <h3>Starter</h3><p>For solo analysts and early validation.</p>
             <p class="price"><strong data-monthly="€29" data-annual="€290">€29</strong><em>One-time payment · 1 month of access</em></p>
             <p class="quota-line"><b>100</b> <span>analyses per monthly period</span></p>
             <ul><li>Local briefing; AI analysis when available</li><li>PDF export</li></ul>
-            <button class="ghost big activate-plan" data-plan="starter" type="button" hidden disabled>Activate</button>
+            <button class="ghost big choose-package" data-plan="starter" type="button" aria-haspopup="dialog" disabled>View Starter</button>
           </article>
           <article class="slab glass price-card pro">
             <h3>Pro</h3><p>For teams that need supplier and domain due diligence.</p>
             <p class="price"><strong data-monthly="€59" data-annual="€590">€59</strong><em>One-time payment · 1 month of access</em></p>
             <p class="quota-line"><b>500</b> <span>analyses per monthly period</span></p>
             <ul><li>Everything in Starter</li><li>PDF export</li></ul>
-            <button class="go big activate-plan" data-plan="pro" type="button" hidden disabled>Activate</button>
+            <button class="go big choose-package" data-plan="pro" type="button" aria-haspopup="dialog" disabled>View Pro</button>
           </article>
         </div>
         <div class="halt">
@@ -224,8 +225,20 @@
 
     <div class="toast" id="toast" role="status">Report package prepared</div>
     <script src="public-config.js?v=4"></script>
+    <dialog id="packageDialog" class="glass" aria-labelledby="packageTitle" aria-describedby="packageSummary">
+      <form method="dialog">
+        <h2 id="packageTitle"></h2>
+        <p id="packageSummary"></p>
+        <p id="packageStatus" role="status"></p>
+        <div class="row">
+          <button type="button" class="go" id="retryPackage"></button>
+          <button class="ghost" id="closePackage" value="cancel">Close</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="guestAccessDialog" class="glass" aria-labelledby="accessTitle">
       <form method="dialog"><h2 id="accessTitle"></h2>
+        <p id="accessSummary" hidden></p>
         <p id="accessHint"></p>
         <label for="accessCode">Recovery code</label>
         <input id="accessCode" spellcheck="false" autocomplete="off" maxlength="64">
@@ -247,11 +260,11 @@
       </form>
     </dialog>
     <script src="interface-text.js?v=2"></script>
-    <script src="guest-access.js?v=5"></script>
+    <script src="guest-access.js?v=6"></script>
     <script src="intelligence-core.js?v=3"></script>
     <script src="evidence-map.js?v=1"></script>
     <script src="intelligence-view.js?v=5"></script>
-    <script src="app.js?v=201"></script>
+    <script src="app.js?v=202"></script>
     <script type="module" src="orbital-loader.js?v=8"></script>
   </body>
 </html>

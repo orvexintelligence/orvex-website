@@ -50,27 +50,75 @@ function portalLogin(value) {
   const a=document.getElementById("portalLogin");
   a.href=value; a.hidden=false;
 }
+// Only a positive reply from this API may reveal the recovery code / start checkout.
+let packageStatus = "checking";
 let packagesAvailable = false;
-function displayPackageSales(available) {
-  packagesAvailable = available === true;
-  document.getElementById("salesSuspended").hidden = packagesAvailable;
-  document.querySelectorAll(".activate-plan").forEach(button => {
-    button.hidden = !packagesAvailable;
-    button.disabled = !packagesAvailable;
+function packageNotice(status) {
+  if (status === "checking") return fusionText("Verifica disponibilità…", "Checking availability…");
+  if (status === "paused") return fusionText("Acquisti temporaneamente sospesi", "Purchases temporarily suspended");
+  return fusionText("Disponibilità non verificata. Riprova tra poco.", "Could not check availability. Please retry shortly.");
+}
+function displayPackageSales(status) {
+  packageStatus = status;
+  packagesAvailable = status === "open";
+  const notice = document.getElementById("salesSuspended");
+  notice.hidden = packagesAvailable;
+  notice.querySelector("span").textContent = packagesAvailable ? "" : packageNotice(status);
+  document.querySelectorAll(".choose-package").forEach(button => {
+    const name = button.closest(".price-card").querySelector("h3").textContent;
+    button.textContent = (packagesAvailable ? fusionText("Scegli ", "Choose ") : fusionText("Dettagli ", "View ")) + name;
+    button.disabled = false;
   });
   return packagesAvailable;
 }
+let salesCheck;
 async function fusionSalesAvailable() {
-  return displayPackageSales(await checkPackageSales());
+  // Coalesce a card click with an unfinished page-load check; never cache a positive result.
+  if (!salesCheck) salesCheck = checkPackageSales().then(displayPackageSales).finally(() => { salesCheck = null; });
+  return salesCheck;
 }
 async function checkPackageSales() {
-  if (!fusionTrustedBackend()) return false;
+  if (!fusionTrustedBackend()) return "offline";
   try {
     const r=await fetch(fusionUrl("capabilities"),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(7000)});
-    if (!r.ok) return false;
+    if (!r.ok) return "offline";
     const c=await r.json(); portalLogin(c.portal_login_url);
-    return c.api_version===3 && c.package_sales===true;
-  } catch { return false; }
+    if (c.api_version!==3 || typeof c.package_sales!=="boolean") return "offline";
+    return c.package_sales ? "open" : "paused";
+  } catch { return "offline"; }
+}
+
+function choosePackage(button) {
+  const dialog = document.getElementById("packageDialog");
+  const billing = document.querySelector(".billing-toggle .selected")?.dataset.billing;
+  const plan = button.dataset.plan;
+  if (dialog.open || !["starter","pro"].includes(plan) || !["monthly","annual"].includes(billing)) return;
+  const card = button.closest(".price-card");
+  const title = card.querySelector("h3").textContent + " · " + card.querySelector(".price strong").dataset[billing];
+  const summary = t(billing==="annual" ? "year" : "month") + " · " + card.querySelector(".quota-line").textContent.trim();
+  const order = Object.freeze({plan, billing, title, summary});
+  const status = document.getElementById("packageStatus"), retry = document.getElementById("retryPackage");
+  document.getElementById("packageTitle").textContent = title;
+  document.getElementById("packageSummary").textContent = summary;
+  document.getElementById("closePackage").textContent = fusionText("Chiudi", "Close");
+  retry.textContent = fusionText("Ricontrolla disponibilità", "Check availability again");
+  async function check() {
+    retry.disabled = true;
+    status.textContent = packageNotice("checking");
+    const available = await fusionSalesAvailable();
+    // Closing a card or moving to the other package cancels the previous intent.
+    if (!dialog.open || retry.onclick !== check) return;
+    if (available) {
+      dialog.close();
+      fusionAccessDialog(order);
+      return;
+    }
+    status.textContent = packageNotice(packageStatus);
+    retry.disabled = false;
+  }
+  retry.onclick = check;
+  dialog.showModal();
+  check();
 }
 async function fusionGuestPortal(secret=fusionCode()) {
   try {
@@ -105,15 +153,18 @@ async function fusionPoll() {
     }
   } finally { fusionPoll.running=false; }
 }
-function fusionAccessDialog(plan=null) {
+function fusionAccessDialog(order=null) {
+  const plan=order?.plan, billing=order?.billing;
   const el=id=>document.getElementById(id);
   const dialog=el("guestAccessDialog"), code=el("accessCode"), submit=el("confirmAccess"), error=el("accessError");
   const saved=el("codeSaved"), remember=el("rememberAccess");
   const tx=fusionText;
   code.readOnly=Boolean(plan); code.value=plan ? Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("") :
     (fusionCode() || sessionStorage.getItem("fusion.pending") || "");
-  el("accessTitle").textContent=plan ? plan.toUpperCase() : tx("Recupera accesso","Restore access");
-  el("accessHint").textContent=plan ? tx("Salva il codice prima di pagare. Chi lo possiede puo usare il piano.","Save this code before paying. Anyone with it can use the plan.") :
+  el("accessSummary").hidden=!plan;
+  el("accessSummary").textContent=order?.summary || "";
+  el("accessTitle").textContent=plan ? order.title : tx("Recupera accesso","Restore access");
+  el("accessHint").textContent=plan ? tx("Salva il codice prima di pagare. Chi lo possiede può usare il piano.","Save this code before paying. Anyone with it can use the plan.") :
     tx("Inserisci il codice salvato. Se lo hai perso, contatta l’assistenza dalla casella usata per il pagamento.","Enter your saved code. If it is lost, contact support from the mailbox used for payment.");
   el("savedLabel").textContent=tx("Ho salvato il codice","I saved the code");
   el("rememberLabel").textContent=tx("Ricorda su questo dispositivo privato","Remember on this private device");
@@ -141,7 +192,8 @@ function fusionAccessDialog(plan=null) {
   checkoutLink.textContent=tx("Apri pagamento sicuro","Open secure checkout");
   saved.checked=false; remember.checked=false; error.textContent="";
   submit.textContent=plan ? tx("Continua","Continue") : tx("Verifica","Verify");
-  submit.disabled=!!plan; saved.onchange=()=>{submit.disabled=!saved.checked;};
+  let pending=false;
+  submit.disabled=!!plan; saved.onchange=()=>{submit.disabled=pending || !saved.checked;};
   el("copyAccess").onclick=async()=>{try {await navigator.clipboard.writeText(code.value);} catch {code.select();}};
   el("downloadAccess").onclick=()=>{
     const blob=new Blob([["Orvex OSINT Fusion",plan || "",new Date().toISOString().slice(0,10),code.value,
@@ -149,29 +201,43 @@ function fusionAccessDialog(plan=null) {
     const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="orvex-access.txt"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   };
   el("portalAccess").onclick=()=>fusionGuestPortal(code.value.trim());
-  submit.onclick=async()=>{
+  const attempt=submit.onclick=async()=>{
     const secret=code.value.trim(); if (!fusionTrustedBackend() || !/^[a-f0-9]{64}$/.test(secret) || (plan && !saved.checked)) return;
-    submit.disabled=true;
+    if (pending) return;
+    pending=true; submit.disabled=true; saved.disabled=true; remember.disabled=true; error.textContent="";
+    const current=()=>dialog.open && submit.onclick===attempt;
     try {
       if (plan) {
         if (!(await fusionSalesAvailable())) throw new Error("suspended");
+        if (!current()) return;
         sessionStorage.setItem("fusion.pending",secret);sessionStorage.setItem("fusion.rememberPending",remember.checked?"1":"0");
         const r=await fetch(BILLING_CHECKOUT_ENDPOINT,{method:"POST",cache:"no-store",redirect:"error",
           headers:{"Content-Type":"application/json","x-fusion-access":secret},
-          body:JSON.stringify({plan,billing:document.querySelector(".billing-toggle .selected").dataset.billing})});
+          body:JSON.stringify({plan,billing})});
         const data=await r.json();
-        if (!r.ok || new URL(data.url).origin!=="https://checkout.stripe.com") throw new Error("suspended");
+        if (!current()) return;
+        if (r.status===503) {displayPackageSales("paused");throw new Error("suspended");}
+        if (!r.ok || new URL(data.url).origin!=="https://checkout.stripe.com") throw new Error("checkout");
         checkoutLink.href=data.url; checkoutLink.hidden=false;
         checkoutLink.onclick=()=>{sessionStorage.setItem("fusion.pollUntil",String(Date.now()+600000));setTimeout(()=>dialog.close(),0);fusionPoll();};
         submit.hidden=true; return;
       } else if (!(await fusionActivate(secret,remember.checked))) throw new Error();
-      dialog.close();
-    } catch(e) { error.textContent=e.message==="suspended"?tx("Acquisti temporaneamente sospesi","Purchases temporarily suspended"):
-      tx("Accesso non confermato. Non ripetere il pagamento.","Access not confirmed. Do not pay again."); }
-    finally {submit.disabled=false;}
+      if (current()) dialog.close();
+    } catch(e) {
+      if (!current()) return;
+      error.textContent=e.message==="suspended" ? packageNotice(packageStatus)
+        : plan ? tx("Pagamento non disponibile. Riprova con lo stesso codice.","Checkout unavailable. Retry with the same code.")
+        : tx("Accesso non confermato. Non ripetere il pagamento.","Access not confirmed. Do not pay again.");
+    } finally {
+      pending=false;
+      if (current()) {
+        saved.disabled=false; remember.disabled=false;
+        submit.disabled=Boolean(plan && !saved.checked);
+      }
+    }
   };
-  submit.hidden=false;
-  dialog.addEventListener("close",()=>{code.value="";fingerprint.textContent="";lost.onclick=null;submit.onclick=null;checkoutLink.removeAttribute("href");},{once:true});dialog.showModal();
+  saved.disabled=false; remember.disabled=false; submit.hidden=false;
+  dialog.addEventListener("close",()=>{if(submit.onclick!==attempt)return;code.value="";fingerprint.textContent="";lost.onclick=null;submit.onclick=null;checkoutLink.removeAttribute("href");},{once:true});dialog.showModal();
 }
 document.getElementById("restorePurchase").addEventListener("click",()=>fusionAccessDialog());
 document.getElementById("guestManage").addEventListener("click",()=>fusionGuestPortal());
