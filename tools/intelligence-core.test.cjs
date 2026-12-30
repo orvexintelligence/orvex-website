@@ -73,3 +73,23 @@ test("CSV resists formulas, embedded delimiters and quotes",()=>{
   const d=input();d.modules.rdap.registrar='=SUM(10,20)"';
   assert.ok(intelligenceCsv(build(d)).includes('"\'=SUM(10,20)"""'));
 });
+
+test("an incomplete return keeps observations but not point values or cross-scope attribution",()=>{
+  const data=input();
+  data.domain=data.entity_value="www.example.com";
+  data.modules.dns={ok:true,policy_domain:"example.com",a:["192.0.2.1"],ns:["ns.example.com"],mx:["10 mail.example.com"]};
+  data.modules.rdap={ok:true,query_domain:"example.com",registrar:"Registry Example"};
+  data.coverage.complete=false;
+  data.risk={risk_score:63,factors:{"dns.mx":5,"http.hsts":8}};
+  const c=build(data);
+  assert.equal(c.assessment.score,null);
+  assert.equal(c.factors.length,2);
+  assert.ok(c.factors.every(item=>item.points===null));
+  const owner=kind=>c.nodes.find(n=>n.id===c.edges.find(e=>e.relation===kind)?.from)?.label;
+  assert.equal(owner("resolves_to"),"www.example.com");
+  for(const relation of ["nameserver","mail_exchange","registered_via"]) assert.equal(owner(relation),"example.com");
+  data.coverage.complete=true;
+  const complete=build(data);
+  assert.equal(complete.assessment.score,63);
+  assert.deepEqual(complete.factors.map(x=>x.points),[5,8]);
+});

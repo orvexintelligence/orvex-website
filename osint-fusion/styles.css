@@ -727,3 +727,12 @@ dialog .link { justify-self: start; }
 
 /* Fallback: a square render of the original scene at rest. */
 :root { --globe-still: url("./globe-still.webp"); }
+
+/* Distinct from a new, metered analysis. Works in compact dossier grids. */
+#retryReport, #pendingRecovery { grid-column:1 / -1; margin-top:12px; color:var(--ray); max-width:100%; overflow-wrap:anywhere; }
+#pendingRecovery { text-align:center; font-size:15px; line-height:1.45; }
+#pendingRecovery button, #retryReport { min-height:46px; padding:8px 18px; font-size:15px; line-height:1.35; white-space:normal; }
+#pendingRecovery button:focus-visible, #retryReport:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+#pendingRecovery[hidden], #retryReport[hidden] { display:none; }
+#pendingRecovery { position:relative; z-index:3; max-width:32rem; margin-inline:auto; padding:10px 16px; }
+[data-state=scan] #pendingRecovery { display:none; }
